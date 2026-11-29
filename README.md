@@ -209,7 +209,7 @@ jobs:
       - uses: actions/checkout@v4
 
       - id: mc
-        uses: AnshGour16/migrate-check@v0.2.1
+        uses: AnshGour16/migrate-check@v0.2.2
         with:
           files: migrations
           schema: prod-schema.sql
@@ -255,7 +255,7 @@ project's CI does.
 
 ## Status
 
-v0.2.1 is the latest release. It ships:
+v0.2.2 is the latest release. The analyzer ships:
 
 - 37 rules across `ALTER TABLE`, indexes, constraints, rewrites, `DROP`,
   `TRUNCATE` and `REINDEX`
@@ -268,7 +268,7 @@ v0.2.1 is the latest release. It ships:
 - composite GitHub Action and a native release pipeline
 - ~24ms per run, ~9MB binary
 
-Since v0.2.1, `main` adds:
+The repository also includes:
 
 - observed-behavior conformance suite: 17 cases against real Postgres 14–18
 - Homebrew tap with prebuilt macOS and Linux binaries

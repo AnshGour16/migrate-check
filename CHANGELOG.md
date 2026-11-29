@@ -5,7 +5,7 @@ All notable changes are recorded here. Rule changes are labeled:
 - `safe-tightening` — a migration that used to pass may now warn or fail.
 - `breaking` — a rule ID, flag, or output field changed.
 
-## Unreleased
+## v0.2.2 — 2026-11-29
 
 ### Added
 
