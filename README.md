@@ -298,6 +298,13 @@ DATABASE_URL='postgres://postgres:postgres@localhost:5432/mc?sslmode=disable' \
 See `docs/DECISIONS.md` for why the parser is cgo, why unknown never means safe,
 and why observed behavior is a CI oracle rather than a runtime dependency.
 
+## Contributing
+
+See [`CONTRIBUTING.md`](CONTRIBUTING.md) for the invariants, development setup,
+and the rule-plus-fixture workflow. Security reports go through
+[`SECURITY.md`](SECURITY.md), not public issues. This project follows the
+[`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md).
+
 ## License
 
 MIT

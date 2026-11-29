@@ -1,0 +1,65 @@
+name: Bug report
+description: Report a wrong verdict, crash, or bad output.
+title: "[bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the report. Please redact credentials and production data.
+
+  - type: input
+    id: version
+    attributes:
+      label: migrate-check version
+      description: Output of `migrate-check version`.
+      placeholder: 0.2.1
+    validations:
+      required: true
+
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating system
+      options:
+        - Linux
+        - macOS
+        - Windows
+        - Other
+    validations:
+      required: true
+
+  - type: textarea
+    id: command
+    attributes:
+      label: Command
+      description: The full command line, with secrets removed.
+      render: shell
+    validations:
+      required: true
+
+  - type: textarea
+    id: input
+    attributes:
+      label: Input
+      description: The migration SQL, schema, and stats that reproduce the issue. Redact table names if needed.
+      render: sql
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+      description: What verdict, lock, or rewrite did you expect, and why?
+    validations:
+      required: true
+
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behavior
+      description: Paste the output. JSON (`--format json`) is easiest to inspect.
+      render: json
+    validations:
+      required: true

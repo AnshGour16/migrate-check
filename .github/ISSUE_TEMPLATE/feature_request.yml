@@ -1,0 +1,31 @@
+name: Feature request
+description: Suggest a new rule, input, or integration.
+title: "[feature] "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What migration or workflow is not covered today?
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed behavior
+      description: What should migrate-check report or accept?
+    validations:
+      required: true
+
+  - type: textarea
+    id: postgres
+    attributes:
+      label: Postgres version
+      description: Which major versions does this apply to?
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
