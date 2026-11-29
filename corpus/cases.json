@@ -36,7 +36,7 @@
     "pg_version": 16,
     "schema_sql": "CREATE TABLE users (id bigint PRIMARY KEY, age integer, email text, name varchar(50), bio text, created_at timestamptz);",
     "stats": { "generated_at": "2026-11-28T00:00:00Z", "tables": { "users": { "rows": 12400000, "bytes": 9800000000 } } },
-    "migration": "ALTER TABLE users ADD COLUMN seen_at timestamptz DEFAULT timeofday();",
+    "migration": "ALTER TABLE users ADD COLUMN seen_at text DEFAULT timeofday();",
     "expect": [{ "rule": "pg.add-column.volatile-default", "severity": "unsafe" }]
   },
   {

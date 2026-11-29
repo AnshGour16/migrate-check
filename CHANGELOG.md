@@ -5,6 +5,28 @@ All notable changes are recorded here. Rule changes are labeled:
 - `safe-tightening` — a migration that used to pass may now warn or fail.
 - `breaking` — a rule ID, flag, or output field changed.
 
+## Unreleased
+
+### Added
+
+- Observed-behavior conformance suite in [`conformance/`](conformance), a
+  separate Go module that runs representative statements against real Postgres
+  14–18 and checks the rule matrix against `relfilenode` changes and lock waits.
+  CI publishes `corpus/observed/pg<major>.json` artifacts.
+- Homebrew tap at
+  [`AnshGour16/homebrew-migrate-check`](https://github.com/AnshGour16/homebrew-migrate-check).
+  It installs the checksummed release archive on macOS and Linux, so no Go
+  toolchain or C compiler is needed.
+- Dependabot updates for the root Go module, the conformance module, and GitHub
+  Actions.
+
+### Fixed
+
+- `ADD COLUMN` with a volatile default, `ADD COLUMN ... GENERATED ... STORED`,
+  and pre-11 defaults now report `rewrite: heap + indexes`. Postgres rebuilds
+  the table's indexes during the heap rewrite; the previous `heap` label
+  understated the work. Verdicts are unchanged.
+
 ## v0.2.1 — 2026-11-29
 
 ### Fixed

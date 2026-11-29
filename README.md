@@ -1,5 +1,10 @@
 # migrate-check
 
+[![ci](https://github.com/AnshGour16/migrate-check/actions/workflows/ci.yml/badge.svg)](https://github.com/AnshGour16/migrate-check/actions/workflows/ci.yml)
+[![conformance](https://github.com/AnshGour16/migrate-check/actions/workflows/conformance.yml/badge.svg)](https://github.com/AnshGour16/migrate-check/actions/workflows/conformance.yml)
+[![release](https://img.shields.io/github/v/release/AnshGour16/migrate-check)](https://github.com/AnshGour16/migrate-check/releases/latest)
+[![license](https://img.shields.io/github/license/AnshGour16/migrate-check)](LICENSE)
+
 **Your migration passes review, then takes down prod at 2am.**
 
 `migrate-check` reads the SQL, checks it against your real table sizes and Postgres
@@ -52,6 +57,13 @@ Each one is testable, and each is covered by a corpus fixture:
 | **Version-correct rules** | `ADD COLUMN ... DEFAULT` rewrites on 10, not on 11+ |
 
 ## Install
+
+Homebrew (macOS and Linux, Intel and Apple Silicon):
+
+```bash
+brew install AnshGour16/migrate-check/migrate-check
+migrate-check version
+```
 
 Prebuilt binaries are attached to every release (Linux, macOS, Windows;
 amd64 and arm64):
@@ -213,6 +225,20 @@ jobs:
 `stats` is optional, but without it every `ACCESS EXCLUSIVE` statement is capped
 at `GUARDED` — the action cannot prove a table is small.
 
+## Tested against real Postgres
+
+The analyzer never connects to a database. The project's CI does. The
+[`conformance/`](conformance) suite runs representative statements against
+Postgres 14–18 and checks the rule matrix against observed behavior:
+
+- did the table's `pg_class.relfilenode` change (heap rewrite)?
+- did any index `relfilenode` change (index rebuild)?
+- did the statement block behind an open reader or writer (`lock_timeout`)?
+
+The results are committed under [`corpus/observed/`](corpus/observed) and
+regenerated for every Postgres major version. Users never need Docker; only the
+project's CI does.
+
 ## What this tool will never claim
 
 1. It will never predict wall-clock seconds. It tells you the mechanism and the
@@ -240,9 +266,10 @@ v0.2.1. Shipped:
 - inline suppression and baseline files, both visible in output
 - text, JSON, and SARIF 2.1.0 output
 - composite GitHub Action and a native release pipeline
+- observed-behavior conformance suite: 17 cases against real Postgres 14–18
+- Homebrew tap with prebuilt macOS and Linux binaries
+- Dependabot for the Go modules and GitHub Actions
 - ~24ms per run, ~9MB binary
-
-Next: observed-behavior conformance suite against real PG 14–18, Homebrew tap.
 
 ## Development
 
@@ -255,7 +282,18 @@ gofmt -l .
 Every rule in `internal/rules` must name at least one corpus case in `Fixtures`.
 A rule with no fixture fails the build. That is the no-false-`SAFE` contract.
 
-See `docs/DECISIONS.md` for why the parser is cgo and why unknown never means safe.
+The conformance suite is a separate module and needs a running Postgres:
+
+```bash
+go build -o bin/migrate-check ./cmd/migrate-check
+cd conformance
+DATABASE_URL='postgres://postgres:postgres@localhost:5432/mc?sslmode=disable' \
+  MIGRATE_CHECK_BIN="$PWD/../bin/migrate-check" \
+  go test -v ./...
+```
+
+See `docs/DECISIONS.md` for why the parser is cgo, why unknown never means safe,
+and why observed behavior is a CI oracle rather than a runtime dependency.
 
 ## License
 

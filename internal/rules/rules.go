@@ -81,9 +81,9 @@ func All() []Rule {
 			Title:    "ADD COLUMN with GENERATED / IDENTITY values",
 			Severity: ir.Unsafe,
 			Lock:     ir.LockAccessExclusive,
-			Rewrite:  ir.RewriteHeap,
+			Rewrite:  ir.RewriteHeapAndIndex,
 			Scan:     true,
-			Message:  "An identity or GENERATED ... STORED column must compute a value for every existing row, so Postgres rewrites the table.",
+			Message:  "An identity or GENERATED ... STORED column must compute a value for every existing row, so Postgres rewrites the table and rebuilds its indexes.",
 			SafeForm: "add-nullable-backfill-default",
 			Fixtures: []string{"add-column-identity", "add-column-generated"},
 			Match: func(op ir.Op) bool {
@@ -108,8 +108,8 @@ func All() []Rule {
 			Title:    "ADD COLUMN with a volatile default",
 			Severity: ir.Unsafe,
 			Lock:     ir.LockAccessExclusive,
-			Rewrite:  ir.RewriteHeap,
-			Message:  "A volatile default cannot be stored as a constant, so Postgres rewrites every row to evaluate it.",
+			Rewrite:  ir.RewriteHeapAndIndex,
+			Message:  "A volatile default cannot be stored as a constant, so Postgres rewrites every row and rebuilds the table's indexes to evaluate it.",
 			SafeForm: "add-nullable-backfill-default",
 			Fixtures: []string{"add-column-volatile-default", "add-column-timeofday-default"},
 			Match: func(op ir.Op) bool {
@@ -123,8 +123,8 @@ func All() []Rule {
 			Severity: ir.Unsafe,
 			Until:    10,
 			Lock:     ir.LockAccessExclusive,
-			Rewrite:  ir.RewriteHeap,
-			Message:  "Before Postgres 11 every ADD COLUMN with a default rewrites the table.",
+			Rewrite:  ir.RewriteHeapAndIndex,
+			Message:  "Before Postgres 11 every ADD COLUMN with a default rewrites the table and rebuilds its indexes.",
 			SafeForm: "add-nullable-backfill-default",
 			Fixtures: []string{"add-column-default-pg10"},
 			Match: func(op ir.Op) bool {

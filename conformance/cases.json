@@ -1,0 +1,200 @@
+[
+  {
+    "name": "add-column-plain",
+    "sql": "ALTER TABLE mc_target ADD COLUMN extra text",
+    "tool_rule": "pg.add-column.plain",
+    "tool_lock": "ACCESS EXCLUSIVE",
+    "tool_rewrite": "no",
+    "heap_rewrite": false,
+    "index_rewrite": false,
+    "blocker": "read",
+    "blocked": true
+  },
+  {
+    "name": "add-column-constant-default",
+    "sql": "ALTER TABLE mc_target ADD COLUMN updated_at timestamptz DEFAULT now()",
+    "tool_rule": "pg.add-column.constant-default",
+    "tool_lock": "ACCESS EXCLUSIVE",
+    "tool_rewrite": "no",
+    "heap_rewrite": false,
+    "index_rewrite": false,
+    "blocker": "read",
+    "blocked": true
+  },
+  {
+    "name": "add-column-volatile-default",
+    "sql": "ALTER TABLE mc_target ADD COLUMN seen_at text DEFAULT timeofday()",
+    "tool_rule": "pg.add-column.volatile-default",
+    "tool_lock": "ACCESS EXCLUSIVE",
+    "tool_rewrite": "heap + indexes",
+    "heap_rewrite": true,
+    "index_rewrite": true,
+    "blocker": "read",
+    "blocked": true,
+    "note": "timeofday() is volatile; the heap rewrite also rebuilds indexes."
+  },
+  {
+    "name": "add-column-generated",
+    "sql": "ALTER TABLE mc_target ADD COLUMN doubled bigint GENERATED ALWAYS AS (n * 2) STORED",
+    "tool_rule": "pg.add-column.generated",
+    "tool_lock": "ACCESS EXCLUSIVE",
+    "tool_rewrite": "heap + indexes",
+    "heap_rewrite": true,
+    "index_rewrite": true,
+    "blocker": "read",
+    "blocked": true
+  },
+  {
+    "name": "alter-type-rewrite",
+    "sql": "ALTER TABLE mc_target ALTER COLUMN n TYPE bigint",
+    "tool_rule": "pg.alter-type.rewrite",
+    "tool_lock": "ACCESS EXCLUSIVE",
+    "tool_rewrite": "heap + indexes",
+    "heap_rewrite": true,
+    "index_rewrite": true,
+    "blocker": "read",
+    "blocked": true
+  },
+  {
+    "name": "alter-type-binary",
+    "sql": "ALTER TABLE mc_target ALTER COLUMN v TYPE varchar(200)",
+    "tool_rule": "pg.alter-type.binary-coercible",
+    "tool_lock": "ACCESS EXCLUSIVE",
+    "tool_rewrite": "no",
+    "heap_rewrite": false,
+    "index_rewrite": false,
+    "blocker": "read",
+    "blocked": true
+  },
+  {
+    "name": "drop-column",
+    "sql": "ALTER TABLE mc_target DROP COLUMN v",
+    "tool_rule": "pg.drop-column",
+    "tool_lock": "ACCESS EXCLUSIVE",
+    "tool_rewrite": "no",
+    "heap_rewrite": false,
+    "index_rewrite": false,
+    "blocker": "read",
+    "blocked": true
+  },
+  {
+    "name": "set-unlogged",
+    "sql": "ALTER TABLE mc_target SET UNLOGGED",
+    "tool_rule": "pg.set-logged",
+    "tool_lock": "ACCESS EXCLUSIVE",
+    "tool_rewrite": "heap + indexes",
+    "heap_rewrite": true,
+    "index_rewrite": true,
+    "blocker": "read",
+    "blocked": true
+  },
+  {
+    "name": "vacuum-full",
+    "sql": "VACUUM FULL mc_target",
+    "tool_rule": "pg.vacuum-full",
+    "tool_lock": "ACCESS EXCLUSIVE",
+    "tool_rewrite": "heap + indexes",
+    "heap_rewrite": true,
+    "index_rewrite": true,
+    "blocker": "read",
+    "blocked": true
+  },
+  {
+    "name": "cluster",
+    "sql": "CLUSTER mc_target USING mc_target_pkey",
+    "tool_rule": "pg.cluster",
+    "tool_lock": "ACCESS EXCLUSIVE",
+    "tool_rewrite": "heap + indexes",
+    "heap_rewrite": true,
+    "index_rewrite": true,
+    "blocker": "read",
+    "blocked": true
+  },
+  {
+    "name": "reindex",
+    "sql": "REINDEX TABLE mc_target",
+    "tool_rule": "pg.reindex.nonconcurrent",
+    "tool_lock": "ACCESS EXCLUSIVE",
+    "tool_rewrite": "index build",
+    "heap_rewrite": false,
+    "index_rewrite": true,
+    "blocker": "read",
+    "blocked": true
+  },
+  {
+    "name": "create-index-read",
+    "sql": "CREATE INDEX mc_target_n_idx ON mc_target (n)",
+    "tool_rule": "pg.create-index.nonconcurrent",
+    "tool_lock": "SHARE",
+    "tool_rewrite": "index build",
+    "heap_rewrite": false,
+    "index_rewrite": true,
+    "blocker": "read",
+    "blocked": false,
+    "note": "SHARE is compatible with ACCESS SHARE."
+  },
+  {
+    "name": "create-index-write",
+    "sql": "CREATE INDEX mc_target_n_idx ON mc_target (n)",
+    "tool_rule": "pg.create-index.nonconcurrent",
+    "tool_lock": "SHARE",
+    "tool_rewrite": "index build",
+    "heap_rewrite": false,
+    "index_rewrite": true,
+    "blocker": "write",
+    "blocked": true,
+    "note": "SHARE conflicts with ROW EXCLUSIVE."
+  },
+  {
+    "name": "create-index-concurrent",
+    "sql": "CREATE INDEX CONCURRENTLY mc_target_n_idx ON mc_target (n)",
+    "tool_rule": "pg.create-index.concurrent",
+    "tool_lock": "SHARE UPDATE EXCLUSIVE",
+    "tool_rewrite": "no",
+    "heap_rewrite": false,
+    "index_rewrite": true,
+    "skip_lock": true,
+    "note": "CIC waits for open snapshots, so the lock probe is skipped; the index is still built."
+  },
+  {
+    "name": "reindex-concurrent",
+    "sql": "REINDEX TABLE CONCURRENTLY mc_target",
+    "tool_rule": "pg.reindex.concurrent",
+    "tool_lock": "SHARE UPDATE EXCLUSIVE",
+    "tool_rewrite": "no",
+    "heap_rewrite": false,
+    "index_rewrite": true,
+    "skip_lock": true,
+    "note": "Concurrent reindex waits for open snapshots, so the lock probe is skipped."
+  },
+  {
+    "name": "validate-constraint-read",
+    "sql": "ALTER TABLE mc_target VALIDATE CONSTRAINT mc_n_positive",
+    "setup": [
+      "ALTER TABLE mc_target ADD CONSTRAINT mc_n_positive CHECK (n > 0) NOT VALID"
+    ],
+    "tool_rule": "pg.validate-constraint",
+    "tool_lock": "SHARE UPDATE EXCLUSIVE",
+    "tool_rewrite": "no",
+    "heap_rewrite": false,
+    "index_rewrite": false,
+    "blocker": "read",
+    "blocked": false,
+    "note": "SHARE UPDATE EXCLUSIVE is compatible with ACCESS SHARE."
+  },
+  {
+    "name": "validate-constraint-write",
+    "sql": "ALTER TABLE mc_target VALIDATE CONSTRAINT mc_n_positive",
+    "setup": [
+      "ALTER TABLE mc_target ADD CONSTRAINT mc_n_positive CHECK (n > 0) NOT VALID"
+    ],
+    "tool_rule": "pg.validate-constraint",
+    "tool_lock": "SHARE UPDATE EXCLUSIVE",
+    "tool_rewrite": "no",
+    "heap_rewrite": false,
+    "index_rewrite": false,
+    "blocker": "write",
+    "blocked": false,
+    "note": "SHARE UPDATE EXCLUSIVE is compatible with ROW EXCLUSIVE."
+  }
+]

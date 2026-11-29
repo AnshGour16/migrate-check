@@ -1,0 +1,176 @@
+{
+  "pg_version": 18,
+  "generated_at": "2026-11-29T17:01:47.928478Z",
+  "cases": [
+    {
+      "name": "add-column-plain",
+      "tool_lock": "ACCESS EXCLUSIVE",
+      "tool_rewrite": "no",
+      "heap_changed": false,
+      "index_changed": false,
+      "blocker": "read",
+      "blocked": true,
+      "ok": true
+    },
+    {
+      "name": "add-column-constant-default",
+      "tool_lock": "ACCESS EXCLUSIVE",
+      "tool_rewrite": "no",
+      "heap_changed": false,
+      "index_changed": false,
+      "blocker": "read",
+      "blocked": true,
+      "ok": true
+    },
+    {
+      "name": "add-column-volatile-default",
+      "tool_lock": "ACCESS EXCLUSIVE",
+      "tool_rewrite": "heap + indexes",
+      "heap_changed": true,
+      "index_changed": true,
+      "blocker": "read",
+      "blocked": true,
+      "ok": true
+    },
+    {
+      "name": "add-column-generated",
+      "tool_lock": "ACCESS EXCLUSIVE",
+      "tool_rewrite": "heap + indexes",
+      "heap_changed": true,
+      "index_changed": true,
+      "blocker": "read",
+      "blocked": true,
+      "ok": true
+    },
+    {
+      "name": "alter-type-rewrite",
+      "tool_lock": "ACCESS EXCLUSIVE",
+      "tool_rewrite": "heap + indexes",
+      "heap_changed": true,
+      "index_changed": true,
+      "blocker": "read",
+      "blocked": true,
+      "ok": true
+    },
+    {
+      "name": "alter-type-binary",
+      "tool_lock": "ACCESS EXCLUSIVE",
+      "tool_rewrite": "no",
+      "heap_changed": false,
+      "index_changed": false,
+      "blocker": "read",
+      "blocked": true,
+      "ok": true
+    },
+    {
+      "name": "drop-column",
+      "tool_lock": "ACCESS EXCLUSIVE",
+      "tool_rewrite": "no",
+      "heap_changed": false,
+      "index_changed": false,
+      "blocker": "read",
+      "blocked": true,
+      "ok": true
+    },
+    {
+      "name": "set-unlogged",
+      "tool_lock": "ACCESS EXCLUSIVE",
+      "tool_rewrite": "heap + indexes",
+      "heap_changed": true,
+      "index_changed": true,
+      "blocker": "read",
+      "blocked": true,
+      "ok": true
+    },
+    {
+      "name": "vacuum-full",
+      "tool_lock": "ACCESS EXCLUSIVE",
+      "tool_rewrite": "heap + indexes",
+      "heap_changed": true,
+      "index_changed": true,
+      "blocker": "read",
+      "blocked": true,
+      "ok": true
+    },
+    {
+      "name": "cluster",
+      "tool_lock": "ACCESS EXCLUSIVE",
+      "tool_rewrite": "heap + indexes",
+      "heap_changed": true,
+      "index_changed": true,
+      "blocker": "read",
+      "blocked": true,
+      "ok": true
+    },
+    {
+      "name": "reindex",
+      "tool_lock": "ACCESS EXCLUSIVE",
+      "tool_rewrite": "index build",
+      "heap_changed": false,
+      "index_changed": true,
+      "blocker": "read",
+      "blocked": true,
+      "ok": true
+    },
+    {
+      "name": "create-index-read",
+      "tool_lock": "SHARE",
+      "tool_rewrite": "index build",
+      "heap_changed": false,
+      "index_changed": true,
+      "blocker": "read",
+      "blocked": false,
+      "ok": true
+    },
+    {
+      "name": "create-index-write",
+      "tool_lock": "SHARE",
+      "tool_rewrite": "index build",
+      "heap_changed": false,
+      "index_changed": true,
+      "blocker": "write",
+      "blocked": true,
+      "ok": true
+    },
+    {
+      "name": "create-index-concurrent",
+      "tool_lock": "SHARE UPDATE EXCLUSIVE",
+      "tool_rewrite": "no",
+      "heap_changed": false,
+      "index_changed": true,
+      "blocked": false,
+      "skipped_lock": true,
+      "ok": true
+    },
+    {
+      "name": "reindex-concurrent",
+      "tool_lock": "SHARE UPDATE EXCLUSIVE",
+      "tool_rewrite": "no",
+      "heap_changed": false,
+      "index_changed": true,
+      "blocked": false,
+      "skipped_lock": true,
+      "ok": true
+    },
+    {
+      "name": "validate-constraint-read",
+      "tool_lock": "SHARE UPDATE EXCLUSIVE",
+      "tool_rewrite": "no",
+      "heap_changed": false,
+      "index_changed": false,
+      "blocker": "read",
+      "blocked": false,
+      "ok": true
+    },
+    {
+      "name": "validate-constraint-write",
+      "tool_lock": "SHARE UPDATE EXCLUSIVE",
+      "tool_rewrite": "no",
+      "heap_changed": false,
+      "index_changed": false,
+      "blocker": "write",
+      "blocked": false,
+      "ok": true
+    }
+  ]
+}
