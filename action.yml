@@ -54,10 +54,10 @@ inputs:
 outputs:
   exit-code:
     description: Exit code from migrate-check (0 clean, 1 findings, 2 error).
-    value: ${{ steps.check.outputs.exit-code }}
+    value: ${{ steps.check-unix.outputs.exit-code || steps.check-windows.outputs.exit-code }}
   sarif-file:
     description: Path to the SARIF file when format is sarif.
-    value: ${{ steps.check.outputs.sarif-file }}
+    value: ${{ steps.check-unix.outputs.sarif-file || steps.check-windows.outputs.sarif-file }}
 
 runs:
   using: composite
@@ -147,7 +147,7 @@ runs:
 
     - name: Check migrations (Unix)
       if: runner.os != 'Windows'
-      id: check
+      id: check-unix
       shell: bash
       env:
         MC_FILES: ${{ inputs.files }}
@@ -186,7 +186,7 @@ runs:
 
     - name: Check migrations (Windows)
       if: runner.os == 'Windows'
-      id: check
+      id: check-windows
       shell: pwsh
       env:
         MC_FILES: ${{ inputs.files }}
