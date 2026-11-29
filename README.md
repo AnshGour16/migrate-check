@@ -255,7 +255,7 @@ project's CI does.
 
 ## Status
 
-v0.2.1. Shipped:
+v0.2.1 is the latest release. It ships:
 
 - 37 rules across `ALTER TABLE`, indexes, constraints, rewrites, `DROP`,
   `TRUNCATE` and `REINDEX`
@@ -266,10 +266,13 @@ v0.2.1. Shipped:
 - inline suppression and baseline files, both visible in output
 - text, JSON, and SARIF 2.1.0 output
 - composite GitHub Action and a native release pipeline
+- ~24ms per run, ~9MB binary
+
+Since v0.2.1, `main` adds:
+
 - observed-behavior conformance suite: 17 cases against real Postgres 14–18
 - Homebrew tap with prebuilt macOS and Linux binaries
 - Dependabot for the Go modules and GitHub Actions
-- ~24ms per run, ~9MB binary
 
 ## Development
 
