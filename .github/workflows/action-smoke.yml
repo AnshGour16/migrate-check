@@ -13,11 +13,17 @@ permissions:
 
 jobs:
   smoke:
-    runs-on: ubuntu-latest
+    name: smoke (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
 
       - name: Create fixture
+        shell: bash
         run: |
           set -euo pipefail
           mkdir -p smoke/migrations
@@ -43,9 +49,13 @@ jobs:
           fail-on: unsafe
 
       - name: Assert the unsafe migration failed the build
+        shell: bash
         run: |
           set -euo pipefail
+          sarif="${{ steps.mc.outputs.sarif-file }}"
+          # The Windows action writes a native path; Git Bash needs forward slashes.
+          sarif="${sarif//\\//}"
           test "${{ steps.mc.outputs.exit-code }}" = "1"
-          test -s "${{ steps.mc.outputs.sarif-file }}"
-          grep -q 'pg.alter-type.rewrite' "${{ steps.mc.outputs.sarif-file }}"
+          test -s "$sarif"
+          grep -q 'pg.alter-type.rewrite' "$sarif"
           echo "action smoke test passed"
