@@ -42,7 +42,7 @@ jobs:
       - name: Run published action
         id: mc
         continue-on-error: true
-        uses: AnshGour16/migrate-check@v0.2.0
+        uses: AnshGour16/migrate-check@v0.2.1
         with:
           files: smoke/migrations
           schema: smoke/schema.sql

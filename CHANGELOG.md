@@ -5,7 +5,13 @@ All notable changes are recorded here. Rule changes are labeled:
 - `safe-tightening` — a migration that used to pass may now warn or fail.
 - `breaking` — a rule ID, flag, or output field changed.
 
-## Unreleased
+## v0.2.1 — 2026-11-29
+
+### Fixed
+
+- `ADD COLUMN ... DEFAULT timeofday()` is `UNSAFE`: `timeofday()` is volatile,
+  so Postgres rewrites the table. It was previously misclassified as a
+  non-volatile fast default (`safe-tightening`).
 
 ## v0.2.0 — 2026-11-29
 

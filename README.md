@@ -197,7 +197,7 @@ jobs:
       - uses: actions/checkout@v4
 
       - id: mc
-        uses: AnshGour16/migrate-check@v0.2.0
+        uses: AnshGour16/migrate-check@v0.2.1
         with:
           files: migrations
           schema: prod-schema.sql
@@ -229,11 +229,11 @@ at `GUARDED` — the action cannot prove a table is small.
 
 ## Status
 
-v0.2.0. Shipped:
+v0.2.1. Shipped:
 
 - 37 rules across `ALTER TABLE`, indexes, constraints, rewrites, `DROP`,
   `TRUNCATE` and `REINDEX`
-- 49 corpus fixtures, including the no-false-`SAFE` gate and one case per rule
+- 50 corpus fixtures, including the no-false-`SAFE` gate and one case per rule
 - every unclassified `ALTER TABLE` subcommand surfaces as `pg.unclassified`
   instead of passing silently
 - PG 14–18 version matrix, plus a PG 10 regression fixture for pre-11 defaults

@@ -2,4 +2,4 @@
 package version
 
 // Version is set at release time with -ldflags.
-var Version = "0.2.0-dev"
+var Version = "0.2.1-dev"

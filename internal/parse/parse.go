@@ -448,9 +448,12 @@ func defaultVolatility(n *pg_query.Node) (ir.Volatility, string) {
 		name := funcName(fc)
 		switch name {
 		case "now", "current_timestamp", "transaction_timestamp", "statement_timestamp",
-			"localtimestamp", "current_date", "current_time", "timeofday":
+			"localtimestamp", "current_date", "current_time":
 			return ir.VolStable, name
-		case "random", "gen_random_uuid", "uuid_generate_v4", "clock_timestamp", "nextval", "setval":
+		case "random", "gen_random_uuid", "uuid_generate_v4", "clock_timestamp",
+			"timeofday", "nextval", "setval":
+			// timeofday() is VOLATILE: it returns the actual wall clock, not
+			// the transaction start, so it cannot be used as a fast default.
 			return ir.VolVolatile, name
 		default:
 			// Unknown function: assume the worst. A false "safe" here means a

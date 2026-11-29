@@ -111,7 +111,7 @@ func All() []Rule {
 			Rewrite:  ir.RewriteHeap,
 			Message:  "A volatile default cannot be stored as a constant, so Postgres rewrites every row to evaluate it.",
 			SafeForm: "add-nullable-backfill-default",
-			Fixtures: []string{"add-column-volatile-default"},
+			Fixtures: []string{"add-column-volatile-default", "add-column-timeofday-default"},
 			Match: func(op ir.Op) bool {
 				return op.Kind == ir.KindAddColumn && op.HasDefault &&
 					(op.Volatility == ir.VolVolatile || op.Volatility == ir.VolUnknown)
