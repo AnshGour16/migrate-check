@@ -1,0 +1,51 @@
+name: action-smoke
+
+# Verifies the published composite action, not the source tree: it downloads
+# the release binary for the runner, runs it against a fixture, and asserts the
+# exit code and SARIF output. Run on demand, and after every release.
+on:
+  workflow_dispatch:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Create fixture
+        run: |
+          set -euo pipefail
+          mkdir -p smoke/migrations
+          cat > smoke/schema.sql <<'SQL'
+          CREATE TABLE users (id bigint PRIMARY KEY, age integer);
+          SQL
+          cat > smoke/stats.json <<'JSON'
+          {"generated_at":"2026-11-29T00:00:00Z","tables":{"users":{"rows":12400000,"bytes":9800000000}}}
+          JSON
+          cat > smoke/migrations/001.sql <<'SQL'
+          ALTER TABLE users ALTER COLUMN age TYPE bigint;
+          SQL
+
+      - name: Run published action
+        id: mc
+        continue-on-error: true
+        uses: AnshGour16/migrate-check@v0.2.0
+        with:
+          files: smoke/migrations
+          schema: smoke/schema.sql
+          stats: smoke/stats.json
+          format: sarif
+          fail-on: unsafe
+
+      - name: Assert the unsafe migration failed the build
+        run: |
+          set -euo pipefail
+          test "${{ steps.mc.outputs.exit-code }}" = "1"
+          test -s "${{ steps.mc.outputs.sarif-file }}"
+          grep -q 'pg.alter-type.rewrite' "${{ steps.mc.outputs.sarif-file }}"
+          echo "action smoke test passed"
