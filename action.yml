@@ -1,0 +1,225 @@
+name: migrate-check
+description: >-
+  Check Postgres migrations for lock mode, table rewrites, and unsafe patterns
+  before they run. Static analysis only: no database connection, no Docker.
+
+branding:
+  icon: shield
+  color: orange
+
+inputs:
+  files:
+    description: Migration file or directory to analyze.
+    required: false
+    default: migrations
+  schema:
+    description: >-
+      Schema SQL file (for example `pg_dump --schema-only`). Supplies column
+      types so type changes can be classified.
+    required: false
+    default: ""
+  stats:
+    description: >-
+      Table size snapshot JSON (rows, bytes, generated_at). Without it, an
+      ACCESS EXCLUSIVE statement is capped at GUARDED.
+    required: false
+    default: ""
+  baseline:
+    description: Baseline file of accepted findings.
+    required: false
+    default: ""
+  pg-version:
+    description: Postgres major version.
+    required: false
+    default: "16"
+  fail-on:
+    description: "Fail on: unsafe, guarded, or never."
+    required: false
+    default: unsafe
+  format:
+    description: "Output format: text, json, or sarif. SARIF is written to a file."
+    required: false
+    default: text
+  version:
+    description: >-
+      migrate-check release to use (for example v0.1.0). Defaults to the tag
+      that the action is pinned to, or the latest release.
+    required: false
+    default: ""
+  args:
+    description: Extra arguments passed to `migrate-check check`.
+    required: false
+    default: ""
+
+outputs:
+  exit-code:
+    description: Exit code from migrate-check (0 clean, 1 findings, 2 error).
+    value: ${{ steps.check.outputs.exit-code }}
+  sarif-file:
+    description: Path to the SARIF file when format is sarif.
+    value: ${{ steps.check.outputs.sarif-file }}
+
+runs:
+  using: composite
+  steps:
+    - name: Install migrate-check (Unix)
+      if: runner.os != 'Windows'
+      shell: bash
+      env:
+        REPO: ${{ github.action_repository }}
+        INPUT_VERSION: ${{ inputs.version }}
+        ACTION_REF: ${{ github.action_ref }}
+      run: |
+        set -euo pipefail
+
+        version="$INPUT_VERSION"
+        if [ -z "$version" ]; then
+          case "$ACTION_REF" in
+            v[0-9]*) version="$ACTION_REF" ;;
+            *) version="latest" ;;
+          esac
+        fi
+
+        case "$RUNNER_OS" in
+          Linux) os=linux ;;
+          macOS) os=darwin ;;
+          *) echo "unsupported runner: $RUNNER_OS" >&2; exit 1 ;;
+        esac
+        case "$RUNNER_ARCH" in
+          X64) arch=amd64 ;;
+          ARM64) arch=arm64 ;;
+          *) echo "unsupported arch: $RUNNER_ARCH" >&2; exit 1 ;;
+        esac
+
+        asset="migrate-check_${os}_${arch}.tar.gz"
+        if [ "$version" = "latest" ]; then
+          url="https://github.com/${REPO}/releases/latest/download/${asset}"
+        else
+          case "$version" in v*) ;; *) version="v$version" ;; esac
+          url="https://github.com/${REPO}/releases/download/${version}/${asset}"
+        fi
+
+        dest="${RUNNER_TEMP}/migrate-check-bin"
+        mkdir -p "$dest"
+        echo "downloading $url"
+        curl -fsSL "$url" -o "${RUNNER_TEMP}/migrate-check.tar.gz"
+        tar -xzf "${RUNNER_TEMP}/migrate-check.tar.gz" -C "$dest"
+        chmod +x "$dest/migrate-check"
+        echo "$dest" >> "$GITHUB_PATH"
+        "$dest/migrate-check" version
+
+    - name: Install migrate-check (Windows)
+      if: runner.os == 'Windows'
+      shell: pwsh
+      env:
+        REPO: ${{ github.action_repository }}
+        INPUT_VERSION: ${{ inputs.version }}
+        ACTION_REF: ${{ github.action_ref }}
+      run: |
+        $ErrorActionPreference = 'Stop'
+
+        $version = $env:INPUT_VERSION
+        if (-not $version) {
+          if ($env:ACTION_REF -match '^v\d') { $version = $env:ACTION_REF } else { $version = 'latest' }
+        }
+
+        $arch = switch ($env:RUNNER_ARCH) {
+          'X64' { 'amd64' }
+          'ARM64' { 'arm64' }
+          default { throw "unsupported arch: $env:RUNNER_ARCH" }
+        }
+        $asset = "migrate-check_windows_${arch}.zip"
+        if ($version -eq 'latest') {
+          $url = "https://github.com/$env:REPO/releases/latest/download/$asset"
+        } else {
+          if ($version -notmatch '^v') { $version = "v$version" }
+          $url = "https://github.com/$env:REPO/releases/download/$version/$asset"
+        }
+
+        $dest = Join-Path $env:RUNNER_TEMP 'migrate-check-bin'
+        New-Item -ItemType Directory -Force $dest | Out-Null
+        $zip = Join-Path $env:RUNNER_TEMP 'migrate-check.zip'
+        Write-Host "downloading $url"
+        Invoke-WebRequest -Uri $url -OutFile $zip
+        Expand-Archive -Path $zip -DestinationPath $dest -Force
+        $dest | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+        & (Join-Path $dest 'migrate-check.exe') version
+
+    - name: Check migrations (Unix)
+      if: runner.os != 'Windows'
+      id: check
+      shell: bash
+      env:
+        MC_FILES: ${{ inputs.files }}
+        MC_SCHEMA: ${{ inputs.schema }}
+        MC_STATS: ${{ inputs.stats }}
+        MC_BASELINE: ${{ inputs.baseline }}
+        MC_PG_VERSION: ${{ inputs.pg-version }}
+        MC_FAIL_ON: ${{ inputs.fail-on }}
+        MC_FORMAT: ${{ inputs.format }}
+        MC_ARGS: ${{ inputs.args }}
+      run: |
+        set -uo pipefail
+
+        args=(--pg-version "$MC_PG_VERSION" --fail-on "$MC_FAIL_ON")
+        [ -n "$MC_SCHEMA" ] && args+=(--schema "$MC_SCHEMA")
+        [ -n "$MC_STATS" ] && args+=(--stats "$MC_STATS")
+        [ -n "$MC_BASELINE" ] && args+=(--baseline "$MC_BASELINE")
+
+        set +e
+        if [ "$MC_FORMAT" = "sarif" ]; then
+          out="${RUNNER_TEMP}/migrate-check.sarif"
+          # shellcheck disable=SC2086
+          migrate-check check $MC_FILES "${args[@]}" --format sarif $MC_ARGS > "$out"
+          code=$?
+          echo "sarif-file=$out" >> "$GITHUB_OUTPUT"
+          echo "SARIF written to $out"
+        else
+          # shellcheck disable=SC2086
+          migrate-check check $MC_FILES "${args[@]}" --format "$MC_FORMAT" $MC_ARGS
+          code=$?
+        fi
+        set -e
+
+        echo "exit-code=$code" >> "$GITHUB_OUTPUT"
+        exit "$code"
+
+    - name: Check migrations (Windows)
+      if: runner.os == 'Windows'
+      id: check
+      shell: pwsh
+      env:
+        MC_FILES: ${{ inputs.files }}
+        MC_SCHEMA: ${{ inputs.schema }}
+        MC_STATS: ${{ inputs.stats }}
+        MC_BASELINE: ${{ inputs.baseline }}
+        MC_PG_VERSION: ${{ inputs.pg-version }}
+        MC_FAIL_ON: ${{ inputs.fail-on }}
+        MC_FORMAT: ${{ inputs.format }}
+        MC_ARGS: ${{ inputs.args }}
+      run: |
+        $ErrorActionPreference = 'Stop'
+
+        $argsList = @('--pg-version', $env:MC_PG_VERSION, '--fail-on', $env:MC_FAIL_ON)
+        if ($env:MC_SCHEMA) { $argsList += @('--schema', $env:MC_SCHEMA) }
+        if ($env:MC_STATS) { $argsList += @('--stats', $env:MC_STATS) }
+        if ($env:MC_BASELINE) { $argsList += @('--baseline', $env:MC_BASELINE) }
+
+        $extra = @()
+        if ($env:MC_ARGS) { $extra = $env:MC_ARGS -split '\s+' }
+
+        if ($env:MC_FORMAT -eq 'sarif') {
+          $out = Join-Path $env:RUNNER_TEMP 'migrate-check.sarif'
+          $argsList += @('--format', 'sarif')
+          & migrate-check check $env:MC_FILES @argsList @extra > $out
+          $code = $LASTEXITCODE
+          "sarif-file=$out" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+          Write-Host "SARIF written to $out"
+        } else {
+          $argsList += @('--format', $env:MC_FORMAT)
+          & migrate-check check $env:MC_FILES @argsList @extra
+          $code = $LASTEXITCODE
+        }
+
+        "exit-code=$code" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+        exit $code

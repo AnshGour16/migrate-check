@@ -1,8 +1,9 @@
 // Package parse turns SQL text into the parser-independent IR.
 //
-// It uses libpg_query (the real PostgreSQL grammar) compiled to WebAssembly,
-// so there is no cgo and no MinGW/MSVC dependency, and the parse tree is exact
-// rather than regex-approximated.
+// It uses libpg_query, PostgreSQL's own grammar, through
+// github.com/pganalyze/pg_query_go/v6 (cgo). The parse tree is exact rather
+// than regex-approximated, which is why the analyzer can distinguish a
+// binary-coercible type change from a table rewrite.
 package parse
 
 import (
@@ -12,8 +13,8 @@ import (
 
 	pg_query "github.com/pganalyze/pg_query_go/v6"
 
-	"github.com/anshg/migrate-check/internal/ir"
-	"github.com/anshg/migrate-check/internal/pgtypes"
+	"github.com/AnshGour16/migrate-check/internal/ir"
+	"github.com/AnshGour16/migrate-check/internal/pgtypes"
 )
 
 // ParseSQL parses a migration file into statements. Transaction blocks are
@@ -33,16 +34,14 @@ func ParseSQL(sql string) ([]ir.Statement, error) {
 		if raw == nil || raw.Stmt == nil {
 			continue
 		}
-		text := sliceStatement(sql, raw)
-		loc := int(raw.StmtLocation)
-		for loc < len(sql) && isSpace(sql[loc]) {
-			loc++
-		}
-		line := 1 + strings.Count(prefix(sql, loc), "\n")
+		start := skipTrivia(sql, int(raw.StmtLocation))
+		text := sliceStatementFrom(sql, raw, start)
+		line := 1 + strings.Count(prefix(sql, start), "\n")
+		endLine := line + strings.Count(text, "\n")
 		inTx := txDepth > 0
 
 		if ts := raw.Stmt.GetTransactionStmt(); ts != nil {
-			out = append(out, ir.Statement{SQL: text, Line: line, InTransaction: inTx})
+			out = append(out, ir.Statement{SQL: text, Line: line, EndLine: endLine, InTransaction: inTx})
 			switch ts.Kind {
 			case pg_query.TransactionStmtKind_TRANS_STMT_BEGIN,
 				pg_query.TransactionStmtKind_TRANS_STMT_START:
@@ -62,7 +61,7 @@ func ParseSQL(sql string) ([]ir.Statement, error) {
 			ops[i].Location = raw.StmtLocation
 			ops[i].Raw = text
 		}
-		out = append(out, ir.Statement{SQL: text, Line: line, Ops: ops, InTransaction: inTx})
+		out = append(out, ir.Statement{SQL: text, Line: line, EndLine: endLine, Ops: ops, InTransaction: inTx})
 	}
 
 	return out, nil
@@ -94,18 +93,69 @@ func isSpace(b byte) bool {
 	return b == ' ' || b == '\t' || b == '\n' || b == '\r'
 }
 
-func sliceStatement(sql string, raw *pg_query.RawStmt) string {
-	start := int(raw.StmtLocation)
+// sliceStatementFrom returns the statement text starting at start, which is
+// normally past any leading comments.
+func sliceStatementFrom(sql string, raw *pg_query.RawStmt, start int) string {
 	if start < 0 || start > len(sql) {
 		start = 0
 	}
 	end := len(sql)
-	if raw.StmtLen > 0 && start+int(raw.StmtLen) <= len(sql) {
-		end = start + int(raw.StmtLen)
+	if raw.StmtLen > 0 {
+		if e := int(raw.StmtLocation) + int(raw.StmtLen); e > start && e <= len(sql) {
+			end = e
+		}
 	}
 	s := strings.TrimSpace(sql[start:end])
 	s = strings.TrimSpace(strings.TrimSuffix(s, ";"))
 	return s
+}
+
+// skipTrivia advances past whitespace, line comments and (possibly nested)
+// block comments. libpg_query reports a statement's location at the start of
+// its leading comment, which would otherwise leak into the report and the
+// baseline fingerprint.
+func skipTrivia(sql string, i int) int {
+	if i < 0 {
+		return 0
+	}
+	for i < len(sql) {
+		switch {
+		case isSpace(sql[i]):
+			i++
+		case strings.HasPrefix(sql[i:], "--"):
+			if j := strings.IndexByte(sql[i:], '\n'); j >= 0 {
+				i += j + 1
+			} else {
+				i = len(sql)
+			}
+		case strings.HasPrefix(sql[i:], "/*"):
+			i = skipBlockComment(sql, i)
+		default:
+			return i
+		}
+	}
+	return i
+}
+
+func skipBlockComment(sql string, i int) int {
+	depth := 0
+	j := i
+	for j < len(sql) {
+		switch {
+		case strings.HasPrefix(sql[j:], "/*"):
+			depth++
+			j += 2
+		case strings.HasPrefix(sql[j:], "*/"):
+			depth--
+			j += 2
+			if depth == 0 {
+				return j
+			}
+		default:
+			j++
+		}
+	}
+	return j
 }
 
 func extractOps(n *pg_query.Node) []ir.Op {
@@ -120,6 +170,10 @@ func extractOps(n *pg_query.Node) []ir.Op {
 		return extractRename(n.GetRenameStmt())
 	case n.GetVacuumStmt() != nil:
 		return extractVacuum(n.GetVacuumStmt())
+	case n.GetTruncateStmt() != nil:
+		return extractTruncate(n.GetTruncateStmt())
+	case n.GetReindexStmt() != nil:
+		return extractReindex(n.GetReindexStmt())
 	case n.GetClusterStmt() != nil:
 		return []ir.Op{{Kind: ir.KindCluster, Table: relName(n.GetClusterStmt().Relation)}}
 	case n.GetCreateStmt() != nil:
@@ -160,7 +214,20 @@ func extractAlterTable(s *pg_query.AlterTableStmt) []ir.Op {
 			} else {
 				op.Volatility = ir.VolImmutable
 			}
+			op.Generated = hasConstraint(cd.Constraints, pg_query.ConstrType_CONSTR_IDENTITY) ||
+				hasConstraint(cd.Constraints, pg_query.ConstrType_CONSTR_GENERATED)
 			ops = append(ops, op)
+
+			// An inline PRIMARY KEY / UNIQUE / REFERENCES builds or validates
+			// an index under ACCESS EXCLUSIVE, exactly like ADD CONSTRAINT.
+			for _, c := range inlineConstraints(cd) {
+				ops = append(ops, ir.Op{
+					Kind:       ir.KindAddConstraint,
+					Table:      table,
+					Column:     op.Column,
+					Constraint: c,
+				})
+			}
 
 		case pg_query.AlterTableType_AT_AlterColumnType:
 			cd := cmd.Def.GetColumnDef()
@@ -187,19 +254,26 @@ func extractAlterTable(s *pg_query.AlterTableStmt) []ir.Op {
 			}
 			ops = append(ops, ir.Op{Kind: kind, Table: table, Column: strings.ToLower(cmd.Name)})
 
-		case pg_query.AlterTableType_AT_AddConstraint:
+		case pg_query.AlterTableType_AT_AddConstraint, pg_query.AlterTableType_AT_AddIndexConstraint:
 			c := cmd.Def.GetConstraint()
 			if c == nil {
 				continue
 			}
-			op := ir.Op{
+			kind := constraintKind(c.Contype)
+			if kind == ir.ConstraintNone {
+				// Unknown constraint types still take a lock; surface them
+				// through the fallback rather than dropping them silently.
+				ops = append(ops, ir.Op{Kind: ir.KindOther, Table: table, ConstraintName: c.Conname})
+				continue
+			}
+			ops = append(ops, ir.Op{
 				Kind:           ir.KindAddConstraint,
 				Table:          table,
 				ConstraintName: c.Conname,
 				NotValid:       c.SkipValidation,
-				Constraint:     constraintKind(c.Contype),
-			}
-			ops = append(ops, op)
+				Constraint:     kind,
+				UsingIndex:     c.Indexname != "",
+			})
 
 		case pg_query.AlterTableType_AT_DropConstraint:
 			ops = append(ops, ir.Op{Kind: ir.KindDropConstraint, Table: table, ConstraintName: cmd.Name})
@@ -212,6 +286,17 @@ func extractAlterTable(s *pg_query.AlterTableStmt) []ir.Op {
 
 		case pg_query.AlterTableType_AT_SetTableSpace:
 			ops = append(ops, ir.Op{Kind: ir.KindSetTableSpace, Table: table})
+
+		case pg_query.AlterTableType_AT_SetLogged, pg_query.AlterTableType_AT_SetUnLogged:
+			ops = append(ops, ir.Op{Kind: ir.KindSetLogged, Table: table})
+
+		case pg_query.AlterTableType_AT_SetAccessMethod:
+			ops = append(ops, ir.Op{Kind: ir.KindSetAccessMethod, Table: table})
+
+		default:
+			// Anything else is real DDL with a real lock. The fallback rule
+			// reports it as GUARDED; silence would be a false SAFE.
+			ops = append(ops, ir.Op{Kind: ir.KindOther, Table: table, Column: strings.ToLower(cmd.Name)})
 		}
 	}
 	return ops
@@ -228,18 +313,51 @@ func extractCreateIndex(s *pg_query.IndexStmt) []ir.Op {
 }
 
 func extractDrop(s *pg_query.DropStmt) []ir.Op {
-	if s.RemoveType != pg_query.ObjectType_OBJECT_INDEX {
-		return nil
-	}
 	var ops []ir.Op
-	for _, obj := range s.Objects {
-		ops = append(ops, ir.Op{
-			Kind:       ir.KindDropIndex,
-			IndexName:  objectName(obj),
-			Concurrent: s.Concurrent,
-		})
+	switch s.RemoveType {
+	case pg_query.ObjectType_OBJECT_INDEX:
+		for _, obj := range s.Objects {
+			ops = append(ops, ir.Op{
+				Kind:       ir.KindDropIndex,
+				IndexName:  objectName(obj),
+				Concurrent: s.Concurrent,
+			})
+		}
+	case pg_query.ObjectType_OBJECT_TABLE:
+		for _, obj := range s.Objects {
+			ops = append(ops, ir.Op{Kind: ir.KindDropTable, Table: objectName(obj)})
+		}
+	default:
+		// DROP VIEW / TYPE / SCHEMA / DATABASE ... still breaks running code.
+		// Surface it instead of returning nil.
+		for _, obj := range s.Objects {
+			ops = append(ops, ir.Op{Kind: ir.KindOther, Table: objectName(obj)})
+		}
 	}
 	return ops
+}
+
+func extractTruncate(s *pg_query.TruncateStmt) []ir.Op {
+	var ops []ir.Op
+	for _, rel := range s.Relations {
+		ops = append(ops, ir.Op{Kind: ir.KindTruncate, Table: relName(rel.GetRangeVar())})
+	}
+	return ops
+}
+
+func extractReindex(s *pg_query.ReindexStmt) []ir.Op {
+	concurrent := false
+	for _, p := range s.Params {
+		if d := p.GetDefElem(); d != nil && strings.EqualFold(d.Defname, "concurrently") {
+			concurrent = true
+		}
+	}
+	return []ir.Op{{
+		Kind:       ir.KindReindex,
+		Table:      relName(s.Relation),
+		IndexName:  s.Name,
+		Concurrent: concurrent,
+	}}
 }
 
 func extractRename(s *pg_query.RenameStmt) []ir.Op {
@@ -385,8 +503,33 @@ func constraintKind(t pg_query.ConstrType) ir.ConstraintKind {
 		return ir.ConstraintUnique
 	case pg_query.ConstrType_CONSTR_PRIMARY:
 		return ir.ConstraintPrimary
+	case pg_query.ConstrType_CONSTR_EXCLUSION:
+		return ir.ConstraintExclusion
 	}
 	return ir.ConstraintNone
+}
+
+// inlineConstraints returns the index-building constraints declared directly
+// on a new column. They are equivalent to a separate ADD CONSTRAINT.
+func inlineConstraints(cd *pg_query.ColumnDef) []ir.ConstraintKind {
+	var out []ir.ConstraintKind
+	for _, n := range cd.Constraints {
+		c := n.GetConstraint()
+		if c == nil {
+			continue
+		}
+		switch c.Contype {
+		case pg_query.ConstrType_CONSTR_PRIMARY:
+			out = append(out, ir.ConstraintPrimary)
+		case pg_query.ConstrType_CONSTR_UNIQUE:
+			out = append(out, ir.ConstraintUnique)
+		case pg_query.ConstrType_CONSTR_EXCLUSION:
+			out = append(out, ir.ConstraintExclusion)
+		case pg_query.ConstrType_CONSTR_FOREIGN:
+			out = append(out, ir.ConstraintForeignKey)
+		}
+	}
+	return out
 }
 
 func relName(r *pg_query.RangeVar) string {

@@ -10,11 +10,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/anshg/migrate-check/internal/catalog"
-	"github.com/anshg/migrate-check/internal/ir"
-	"github.com/anshg/migrate-check/internal/parse"
-	"github.com/anshg/migrate-check/internal/rules"
-	"github.com/anshg/migrate-check/internal/verdict"
+	"github.com/AnshGour16/migrate-check/internal/catalog"
+	"github.com/AnshGour16/migrate-check/internal/ir"
+	"github.com/AnshGour16/migrate-check/internal/parse"
+	"github.com/AnshGour16/migrate-check/internal/rules"
+	"github.com/AnshGour16/migrate-check/internal/suppress"
+	"github.com/AnshGour16/migrate-check/internal/verdict"
 )
 
 // Options configures a run.
@@ -26,6 +27,7 @@ type Options struct {
 	StatsMaxAge    time.Duration
 	Schema         *catalog.Schema
 	Stats          *catalog.Stats
+	Baseline       *suppress.Baseline
 	Now            time.Time
 }
 
@@ -65,26 +67,32 @@ type FileResult struct {
 type StatementResult struct {
 	SQL      string
 	Line     int
+	EndLine  int
 	Findings []verdict.Finding
 }
 
-// Summary counts findings by severity.
+// Summary counts findings by severity. Suppressed findings are counted
+// separately: they are visible, but they do not affect the exit code.
 type Summary struct {
-	Safe    int
-	Guarded int
-	Unsafe  int
-	Blocked int
+	Safe       int
+	Guarded    int
+	Unsafe     int
+	Blocked    int
+	Suppressed int
 }
 
-// Total is the number of findings.
+// Total is the number of active findings.
 func (s Summary) Total() int { return s.Safe + s.Guarded + s.Unsafe + s.Blocked }
 
-// Worst returns the highest severity in the result.
+// Worst returns the highest active severity in the result.
 func (r *Result) Worst() ir.Severity {
 	worst := ir.Safe
 	for _, f := range r.Files {
 		for _, st := range f.Statements {
 			for _, fd := range st.Findings {
+				if fd.Suppressed {
+					continue
+				}
 				if fd.Severity > worst {
 					worst = fd.Severity
 				}
@@ -108,51 +116,51 @@ func RunFiles(paths []string, opts Options) (*Result, error) {
 			res.Summary.Blocked++
 			continue
 		}
-		fr := analyzeOne(path, string(b), opts)
-		res.Files = append(res.Files, fr)
-		for _, st := range fr.Statements {
-			for _, f := range st.Findings {
-				switch f.Severity {
-				case ir.Safe:
-					res.Summary.Safe++
-				case ir.Guarded:
-					res.Summary.Guarded++
-				case ir.Unsafe:
-					res.Summary.Unsafe++
-				case ir.Blocked:
-					res.Summary.Blocked++
-				}
-			}
-		}
+		res.Files = append(res.Files, analyzeOne(path, string(b), opts))
 	}
+	res.count()
 	return res, nil
 }
 
 // SQL analyzes a single SQL string. Used by tests and the corpus.
 func SQL(sql string, opts Options) *Result {
 	res := &Result{}
-	fr := analyzeOne("", sql, opts)
-	res.Files = append(res.Files, fr)
-	for _, st := range fr.Statements {
-		for _, f := range st.Findings {
-			switch f.Severity {
-			case ir.Safe:
-				res.Summary.Safe++
-			case ir.Guarded:
-				res.Summary.Guarded++
-			case ir.Unsafe:
-				res.Summary.Unsafe++
-			case ir.Blocked:
-				res.Summary.Blocked++
+	res.Files = append(res.Files, analyzeOne("", sql, opts))
+	res.count()
+	return res
+}
+
+func (r *Result) count() {
+	for _, f := range r.Files {
+		for _, st := range f.Statements {
+			for _, fd := range st.Findings {
+				if fd.Suppressed {
+					r.Summary.Suppressed++
+					continue
+				}
+				switch fd.Severity {
+				case ir.Safe:
+					r.Summary.Safe++
+				case ir.Guarded:
+					r.Summary.Guarded++
+				case ir.Unsafe:
+					r.Summary.Unsafe++
+				case ir.Blocked:
+					r.Summary.Blocked++
+				}
 			}
 		}
 	}
-	return res
 }
 
 func analyzeOne(path, sql string, opts Options) FileResult {
 	opts = opts.withDefaults()
 	fr := FileResult{Path: path}
+
+	// Directives are read before parsing so an unparseable file can still
+	// explain itself. A parse error is never suppressed: a migration the tool
+	// cannot read must not pass CI.
+	dirs := suppress.ParseDirectives(sql)
 
 	stmts, err := parse.ParseSQL(sql)
 	if err != nil {
@@ -172,12 +180,15 @@ func analyzeOne(path, sql string, opts Options) FileResult {
 		ThresholdRows:  opts.ThresholdRows,
 		ThresholdBytes: opts.ThresholdBytes,
 	}
+	filePath := suppress.CanonicalPath(path)
 
 	for _, st := range stmts {
 		if len(st.Ops) == 0 {
 			continue
 		}
-		sr := StatementResult{SQL: st.SQL, Line: st.Line}
+		sr := StatementResult{SQL: st.SQL, Line: st.Line, EndLine: st.EndLine}
+		inline, hasInline := dirs.ForStatement(st.Line, st.EndLine)
+
 		for _, op := range st.Ops {
 			if opts.AssumeTx {
 				op.InTransaction = true
@@ -190,10 +201,21 @@ func analyzeOne(path, sql string, opts Options) FileResult {
 				}
 			}
 			r := rules.Match(op, opts.PGVersion)
-			if r == nil {
-				continue
+			f := verdict.Decide(r, op, tables.Table(op.Table), vopts)
+
+			switch {
+			case dirs.File:
+				f.Suppressed = true
+				f.SuppressedBy = "inline"
+			case hasInline && inline.Suppresses(f.Rule.ID):
+				f.Suppressed = true
+				f.SuppressedBy = "inline"
+			case opts.Baseline != nil &&
+				opts.Baseline.Has(suppress.Fingerprint(filePath, f.Rule.ID, st.SQL)):
+				f.Suppressed = true
+				f.SuppressedBy = "baseline"
 			}
-			sr.Findings = append(sr.Findings, verdict.Decide(r, op, tables.Table(op.Table), vopts))
+			sr.Findings = append(sr.Findings, f)
 		}
 		if len(sr.Findings) > 0 {
 			fr.Statements = append(fr.Statements, sr)

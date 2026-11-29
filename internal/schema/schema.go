@@ -12,8 +12,8 @@ import (
 
 	pg_query "github.com/pganalyze/pg_query_go/v6"
 
-	"github.com/anshg/migrate-check/internal/catalog"
-	"github.com/anshg/migrate-check/internal/parse"
+	"github.com/AnshGour16/migrate-check/internal/catalog"
+	"github.com/AnshGour16/migrate-check/internal/parse"
 )
 
 // LoadFiles parses one or more schema files and merges them.

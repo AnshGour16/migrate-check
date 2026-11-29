@@ -1,0 +1,128 @@
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+      - run: go test ./...
+        env:
+          CGO_ENABLED: "1"
+
+  build:
+    name: build (${{ matrix.os }})
+    needs: test
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            goos: linux
+            goarch: amd64
+          - os: ubuntu-24.04-arm
+            goos: linux
+            goarch: arm64
+          - os: macos-15-intel
+            goos: darwin
+            goarch: amd64
+          - os: macos-15
+            goos: darwin
+            goarch: arm64
+          - os: windows-latest
+            goos: windows
+            goarch: amd64
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      # cgo needs a 64-bit gcc on Windows; the image does not guarantee one.
+      - name: Set up gcc (Windows)
+        if: runner.os == 'Windows'
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: true
+          install: mingw-w64-ucrt-x86_64-gcc
+          path-type: inherit
+
+      - name: Build
+        shell: bash
+        env:
+          CGO_ENABLED: "1"
+          VERSION: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          version="${VERSION#v}"
+          exe=""
+          [ "${{ matrix.goos }}" = "windows" ] && exe=".exe"
+          go build -trimpath \
+            -ldflags "-s -w -X github.com/AnshGour16/migrate-check/internal/version.Version=${version}" \
+            -o "dist/migrate-check${exe}" ./cmd/migrate-check
+          "dist/migrate-check${exe}" version
+
+      - name: Package
+        shell: bash
+        env:
+          GOOS_NAME: ${{ matrix.goos }}
+          GOARCH_NAME: ${{ matrix.goarch }}
+        run: |
+          set -euo pipefail
+          mkdir -p dist/pkg
+          cp dist/migrate-check* dist/pkg/
+          cp README.md LICENSE dist/pkg/
+          cd dist/pkg
+          if [ "$GOOS_NAME" = "windows" ]; then
+            powershell -NoProfile -Command "Compress-Archive -Path * -DestinationPath '../migrate-check_${GOOS_NAME}_${GOARCH_NAME}.zip'"
+          else
+            # Explicit members keep the archive free of a ./ prefix, so
+            # `tar -xz migrate-check` works as documented.
+            tar -czf "../migrate-check_${GOOS_NAME}_${GOARCH_NAME}.tar.gz" migrate-check* README.md LICENSE
+          fi
+          cd ..
+          rm -rf pkg
+          ls -l
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: migrate-check-${{ matrix.goos }}-${{ matrix.goarch }}
+          path: dist/migrate-check_*
+          if-no-files-found: error
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Checksums
+        run: |
+          cd dist
+          sha256sum migrate-check_* > checksums.txt
+          cat checksums.txt
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/migrate-check_*
+            dist/checksums.txt
+          generate_release_notes: true
+          fail_on_unmatched_files: true

@@ -155,6 +155,21 @@ WHERE NOT indisvalid;
 
 ---
 
+## reindex-concurrently
+
+A plain `REINDEX` rebuilds the index under `ACCESS EXCLUSIVE`. The concurrent
+form takes only `SHARE UPDATE EXCLUSIVE`:
+
+```sql
+REINDEX (CONCURRENTLY) TABLE users;
+```
+
+It cannot run inside a transaction block. On Postgres 12+ it also rebuilds the
+table's indexes one at a time; a failure can leave an invalid index, so check
+`pg_index` afterwards.
+
+---
+
 ## unique
 
 ```sql
@@ -186,8 +201,9 @@ work.
 
 ## repack
 
-`VACUUM FULL`, `CLUSTER` and `SET TABLESPACE` rewrite the table under
-`ACCESS EXCLUSIVE`. For an online rewrite:
+`VACUUM FULL`, `CLUSTER`, `SET TABLESPACE`, `SET LOGGED`/`SET UNLOGGED` and
+`SET ACCESS METHOD` rewrite the table under `ACCESS EXCLUSIVE`. For an online
+rewrite:
 
 ```bash
 pg_repack --table users --no-superuser-check

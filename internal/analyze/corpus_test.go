@@ -6,11 +6,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/anshg/migrate-check/internal/analyze"
-	"github.com/anshg/migrate-check/internal/catalog"
-	"github.com/anshg/migrate-check/internal/ir"
-	"github.com/anshg/migrate-check/internal/rules"
-	"github.com/anshg/migrate-check/internal/schema"
+	"github.com/AnshGour16/migrate-check/internal/analyze"
+	"github.com/AnshGour16/migrate-check/internal/catalog"
+	"github.com/AnshGour16/migrate-check/internal/ir"
+	"github.com/AnshGour16/migrate-check/internal/rules"
+	"github.com/AnshGour16/migrate-check/internal/schema"
 )
 
 // fixedNow keeps stats-age checks deterministic.
@@ -109,7 +109,7 @@ func TestEveryRuleHasAFixture(t *testing.T) {
 			exercised[e.Rule] = true
 		}
 	}
-	for _, r := range rules.All() {
+	for _, r := range append(rules.All(), rules.ParseErrorRule, rules.FallbackRule) {
 		if !exercised[r.ID] {
 			t.Errorf("rule %s is not exercised by any corpus case", r.ID)
 		}

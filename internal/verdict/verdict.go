@@ -4,9 +4,9 @@
 package verdict
 
 import (
-	"github.com/anshg/migrate-check/internal/catalog"
-	"github.com/anshg/migrate-check/internal/ir"
-	"github.com/anshg/migrate-check/internal/rules"
+	"github.com/AnshGour16/migrate-check/internal/catalog"
+	"github.com/AnshGour16/migrate-check/internal/ir"
+	"github.com/AnshGour16/migrate-check/internal/rules"
 )
 
 // Options are the sizing thresholds.
@@ -23,6 +23,11 @@ type Finding struct {
 	Notes    []string
 	Size     catalog.SizeClass
 	Table    *catalog.Table
+
+	// Suppressed findings are still reported, but do not fail the build.
+	Suppressed bool
+	// SuppressedBy is "inline" or "baseline".
+	SuppressedBy string
 }
 
 // Decide applies the size and transaction context to a rule's intrinsic

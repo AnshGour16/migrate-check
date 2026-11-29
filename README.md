@@ -4,7 +4,7 @@
 
 `migrate-check` reads the SQL, checks it against your real table sizes and Postgres
 version, and tells you in ~20ms what it locks, whether it rewrites the table, and
-whether a 5ms lock will queue behind a 40s query.
+why a brief lock can still stall the site.
 
 No Docker. No database connection. One binary.
 
@@ -53,10 +53,13 @@ Each one is testable, and each is covered by a corpus fixture:
 
 ## Install
 
-Prebuilt binaries (recommended):
+Prebuilt binaries are attached to every release (Linux, macOS, Windows;
+amd64 and arm64):
 
 ```bash
-brew install migrate-check/tap/migrate-check   # coming with v0.1
+curl -fsSL https://github.com/AnshGour16/migrate-check/releases/latest/download/migrate-check_linux_amd64.tar.gz \
+  | tar -xz -C /usr/local/bin migrate-check
+migrate-check version
 ```
 
 Build from source. The parser is libpg_query, so **cgo and a C compiler are
@@ -89,6 +92,13 @@ migrate-check check migrations/ --fail-on guarded
 
 # machine-readable
 migrate-check check migrations/ --format json
+
+# SARIF for GitHub code scanning
+migrate-check check migrations/ --format sarif > migrate-check.sarif
+
+# accept today's findings, then fail only on new ones
+migrate-check check migrations/ --write-baseline .migrate-check-baseline.json
+migrate-check check migrations/ --baseline .migrate-check-baseline.json
 
 # see the matrix
 migrate-check rules --pg-version 16
@@ -131,6 +141,30 @@ WHERE relkind = 'r' AND relnamespace = 'public'::regnamespace;
 Stats older than 30 days are treated as unknown. Missing size data caps an
 `ACCESS EXCLUSIVE` statement at `GUARDED` — it can never be reported `SAFE`.
 
+### Suppressing a finding
+
+Inline, on the line before the statement or trailing it:
+
+```sql
+-- migrate-check: ignore pg.create-index.nonconcurrent
+CREATE INDEX idx_users_email ON users (email);
+```
+
+`ignore` with no rule IDs suppresses every rule for that statement;
+`ignore-file` suppresses the whole file. Suppressed findings are still printed
+and counted — they just do not fail the build. Parse errors cannot be suppressed.
+
+For an existing repository, accept today's findings once:
+
+```bash
+migrate-check check migrations/ --write-baseline .migrate-check-baseline.json
+git add .migrate-check-baseline.json
+```
+
+The baseline stores a fingerprint of file + rule + normalized SQL. Reformatting
+a statement keeps it suppressed; changing it re-surfaces the finding. Deleting
+the baseline is the fastest way to re-audit everything.
+
 ## Verdicts
 
 | Verdict | Meaning | CI |
@@ -142,6 +176,43 @@ Stats older than 30 days are treated as unknown. Missing size data caps an
 
 Exit codes: `0` clean, `1` findings at or above `--fail-on`, `2` usage or I/O error.
 
+## GitHub Actions
+
+The repository ships a composite action. It downloads the release binary for the
+runner's OS and architecture — no Go, no compiler, no Docker in your workflow.
+
+```yaml
+name: migrations
+
+on: [pull_request]
+
+permissions:
+  contents: read
+  security-events: write
+
+jobs:
+  migrate-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - id: mc
+        uses: AnshGour16/migrate-check@v0.2.0
+        with:
+          files: migrations
+          schema: prod-schema.sql
+          stats: prod-stats.json
+          format: sarif
+
+      - uses: github/codeql-action/upload-sarif@v3
+        if: always()
+        with:
+          sarif_file: ${{ steps.mc.outputs.sarif-file }}
+```
+
+`stats` is optional, but without it every `ACCESS EXCLUSIVE` statement is capped
+at `GUARDED` — the action cannot prove a table is small.
+
 ## What this tool will never claim
 
 1. It will never predict wall-clock seconds. It tells you the mechanism and the
@@ -150,18 +221,28 @@ Exit codes: `0` clean, `1` findings at or above `--fail-on`, `2` usage or I/O er
 3. It will never emit a rewrite that silently drops concurrent writes. Type
    changes are labeled **requires an app deploy**.
 4. It will never replace your migration runner.
+5. It will never hide a suppressed finding. Suppression changes the exit code,
+   not the report.
+6. It will never pretend to analyze data changes. `UPDATE`, `INSERT`, `DELETE`,
+   and `CREATE TABLE AS SELECT` are out of scope; only schema and maintenance
+   statements are classified. Batch and time-limit backfills yourself.
 
 ## Status
 
-Week 1 of the v0.1 plan is complete:
+v0.2.0. Shipped:
 
-- 26 rules across `ALTER TABLE`, indexes, constraints and rewrites
-- 33 corpus fixtures, including the no-false-`SAFE` gate
-- `--schema` + `--stats` sizing, transaction-block detection
-- text and JSON output, CI-friendly exit codes
-- ~20ms per run, ~8MB static-ish binary
+- 37 rules across `ALTER TABLE`, indexes, constraints, rewrites, `DROP`,
+  `TRUNCATE` and `REINDEX`
+- 49 corpus fixtures, including the no-false-`SAFE` gate and one case per rule
+- every unclassified `ALTER TABLE` subcommand surfaces as `pg.unclassified`
+  instead of passing silently
+- PG 14–18 version matrix, plus a PG 10 regression fixture for pre-11 defaults
+- inline suppression and baseline files, both visible in output
+- text, JSON, and SARIF 2.1.0 output
+- composite GitHub Action and a native release pipeline
+- ~24ms per run, ~9MB binary
 
-Next: PG 14–18 version matrix, baseline/suppression files, SARIF, GitHub Action.
+Next: observed-behavior conformance suite against real PG 14–18, Homebrew tap.
 
 ## Development
 

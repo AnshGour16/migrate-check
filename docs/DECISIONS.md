@@ -96,3 +96,45 @@ rewrite, what lock does it take — do not need a database.
 **Consequence:** the rule matrix needs a conformance suite to stay honest. That
 suite runs in the project's CI against PG 14–18 and asserts observed
 `relfilenode` changes and lock waits. Users never pay that cost.
+
+---
+
+## ADR-006: suppression is visible, never silent
+
+**Decision:** an inline `-- migrate-check: ignore` comment or a baseline file can
+stop a finding from failing CI. It cannot remove the finding from the report.
+Suppressed findings are printed with `[suppressed: inline|baseline]`, counted in
+the summary, and included in JSON and SARIF with a suppression record.
+
+**Why:** the first thing every team asks for is a way to turn the tool on without
+fixing years of migrations. The dangerous version of that feature is a mechanism
+that hides an unsafe statement from the reviewer as well as from the exit code.
+That converts a safety tool into a rubber stamp. Visibility keeps the escape
+hatch honest: the reviewer still sees `UNSAFE`, and can ask why it was accepted.
+
+**Consequences:**
+
+- Baseline entries fingerprint file + rule + normalized SQL. Reformatting is
+  stable; editing the statement re-surfaces it. A stale baseline fails open
+  (toward review), not closed.
+- Parse errors are never suppressible. A file the tool cannot read must not pass.
+- The output has three states, not two: pass, fail, and accepted-but-visible.
+
+---
+
+## ADR-007: release binaries are built natively, not cross-compiled
+
+**Decision:** the release workflow builds on a matrix of native runners
+(Linux amd64/arm64, macOS amd64/arm64, Windows amd64) instead of one
+cross-compiling job.
+
+**Why:** cgo cannot be cross-compiled without a target C toolchain and sysroot.
+The usual shortcut — `zig cc` — adds a second toolchain to the release path and
+is another thing that can silently produce a broken binary. Native runners make
+the build boring, which is what a release build should be. `-trimpath` and
+`-ldflags "-s -w"` keep the binary reproducible and small.
+
+**Consequence:** a release takes five runners instead of one. That is acceptable
+for a CLI that ships a handful of times per month. `go install` still requires a
+local C compiler, which the README states up front.
+

@@ -6,9 +6,9 @@ import (
 	"io"
 	"strings"
 
-	"github.com/anshg/migrate-check/internal/analyze"
-	"github.com/anshg/migrate-check/internal/ir"
-	"github.com/anshg/migrate-check/internal/verdict"
+	"github.com/AnshGour16/migrate-check/internal/analyze"
+	"github.com/AnshGour16/migrate-check/internal/ir"
+	"github.com/AnshGour16/migrate-check/internal/verdict"
 )
 
 type glyphs struct {
@@ -59,6 +59,9 @@ func Text(w io.Writer, res *analyze.Result, ascii bool) {
 	}
 	if res.Summary.Safe > 0 {
 		parts = append(parts, fmt.Sprintf("%d safe", res.Summary.Safe))
+	}
+	if res.Summary.Suppressed > 0 {
+		parts = append(parts, fmt.Sprintf("%d suppressed", res.Summary.Suppressed))
 	}
 	if len(parts) == 0 {
 		b.WriteString("no migration operations found\n")
@@ -118,7 +121,11 @@ func writeFinding(b *strings.Builder, f verdict.Finding, g glyphs) {
 		fmt.Fprintf(b, "  %s %-9s %s\n", prefix, ln[0]+":", ln[1])
 	}
 
-	fmt.Fprintf(b, "     %-9s %s\n", "verdict:", strings.ToUpper(f.Severity.String()))
+	verdict := strings.ToUpper(f.Severity.String())
+	if f.Suppressed {
+		verdict += "  [suppressed: " + f.SuppressedBy + "]"
+	}
+	fmt.Fprintf(b, "     %-9s %s\n", "verdict:", verdict)
 
 	for _, ln := range wrap(f.Rule.Message, 96) {
 		fmt.Fprintf(b, "     %s\n", ln)
@@ -169,6 +176,8 @@ func safeFormHint(id string) string {
 		return "ADD FOREIGN KEY ... NOT VALID, then VALIDATE CONSTRAINT (docs/safe-forms.md#foreign-keys)"
 	case "create-index-concurrently":
 		return "CREATE INDEX CONCURRENTLY, outside a transaction (docs/safe-forms.md#indexes)"
+	case "reindex-concurrently":
+		return "REINDEX (CONCURRENTLY) TABLE, outside a transaction (docs/safe-forms.md#reindex-concurrently)"
 	case "unique-index-concurrently":
 		return "CREATE UNIQUE INDEX CONCURRENTLY, then ADD CONSTRAINT ... USING INDEX (docs/safe-forms.md#unique)"
 	case "lock-timeout-wrapper":

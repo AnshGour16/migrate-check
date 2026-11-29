@@ -3,7 +3,7 @@
 // be swapped without touching the rule matrix.
 package ir
 
-import "github.com/anshg/migrate-check/internal/pgtypes"
+import "github.com/AnshGour16/migrate-check/internal/pgtypes"
 
 // Kind identifies the operation a statement performs.
 type Kind int
@@ -25,10 +25,28 @@ const (
 	KindRenameTable
 	KindCreateIndex
 	KindDropIndex
+	KindDropTable
+	KindTruncate
+	KindReindex
+	KindSetLogged
+	KindSetAccessMethod
 	KindVacuumFull
 	KindCluster
 	KindSetTableSpace
+
+	// kindMax is a sentinel, not an operation. Keep it last.
+	kindMax
 )
+
+// AllKinds returns every Kind in declaration order. Tests use it to prove that
+// no Kind can fall through the rule matrix unclassified.
+func AllKinds() []Kind {
+	out := make([]Kind, 0, int(kindMax))
+	for k := KindOther; k < kindMax; k++ {
+		out = append(out, k)
+	}
+	return out
+}
 
 // ConstraintKind narrows KindAddConstraint.
 type ConstraintKind int
@@ -39,6 +57,7 @@ const (
 	ConstraintForeignKey
 	ConstraintUnique
 	ConstraintPrimary
+	ConstraintExclusion
 )
 
 // LockMode is the strongest lock the operation takes on the table.
@@ -175,11 +194,17 @@ type Op struct {
 	Volatility  Volatility
 	DefaultFunc string
 	NotNull     bool
+	// Generated is set for identity columns and GENERATED ... STORED columns.
+	// Both populate existing rows, so adding one rewrites the table.
+	Generated bool
 
 	// Constraints
 	Constraint     ConstraintKind
 	ConstraintName string
 	NotValid       bool
+	// UsingIndex is set for ADD CONSTRAINT ... USING INDEX, which adopts an
+	// already-built index instead of building one under ACCESS EXCLUSIVE.
+	UsingIndex bool
 
 	// Indexes
 	IndexName  string
@@ -196,6 +221,7 @@ type Op struct {
 type Statement struct {
 	SQL           string
 	Line          int
+	EndLine       int
 	Ops           []Op
 	InTransaction bool
 }

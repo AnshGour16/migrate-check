@@ -6,7 +6,7 @@ package catalog
 import (
 	"strings"
 
-	"github.com/anshg/migrate-check/internal/pgtypes"
+	"github.com/AnshGour16/migrate-check/internal/pgtypes"
 )
 
 // SizeClass buckets a table by the configured thresholds.

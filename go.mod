@@ -1,4 +1,4 @@
-module github.com/anshg/migrate-check
+module github.com/AnshGour16/migrate-check
 
 go 1.26.0
 

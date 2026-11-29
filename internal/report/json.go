@@ -4,8 +4,8 @@ import (
 	"encoding/json"
 	"io"
 
-	"github.com/anshg/migrate-check/internal/analyze"
-	"github.com/anshg/migrate-check/internal/ir"
+	"github.com/AnshGour16/migrate-check/internal/analyze"
+	"github.com/AnshGour16/migrate-check/internal/ir"
 )
 
 type jsonReport struct {
@@ -18,10 +18,11 @@ type jsonReport struct {
 }
 
 type jsonSummary struct {
-	Safe    int `json:"safe"`
-	Guarded int `json:"guarded"`
-	Unsafe  int `json:"unsafe"`
-	Blocked int `json:"blocked"`
+	Safe       int `json:"safe"`
+	Guarded    int `json:"guarded"`
+	Unsafe     int `json:"unsafe"`
+	Blocked    int `json:"blocked"`
+	Suppressed int `json:"suppressed"`
 }
 
 type jsonFile struct {
@@ -37,20 +38,22 @@ type jsonStatement struct {
 }
 
 type jsonFinding struct {
-	Rule     string   `json:"rule"`
-	Title    string   `json:"title"`
-	Severity string   `json:"severity"`
-	Lock     string   `json:"lock"`
-	Blocks   string   `json:"blocks"`
-	Rewrite  string   `json:"rewrite"`
-	Scan     bool     `json:"scan"`
-	Table    string   `json:"table,omitempty"`
-	Index    string   `json:"index,omitempty"`
-	Rows     *int64   `json:"rows,omitempty"`
-	Bytes    *int64   `json:"bytes,omitempty"`
-	Message  string   `json:"message"`
-	Notes    []string `json:"notes,omitempty"`
-	SafeForm string   `json:"safe_form,omitempty"`
+	Rule         string   `json:"rule"`
+	Title        string   `json:"title"`
+	Severity     string   `json:"severity"`
+	Lock         string   `json:"lock"`
+	Blocks       string   `json:"blocks"`
+	Rewrite      string   `json:"rewrite"`
+	Scan         bool     `json:"scan"`
+	Table        string   `json:"table,omitempty"`
+	Index        string   `json:"index,omitempty"`
+	Rows         *int64   `json:"rows,omitempty"`
+	Bytes        *int64   `json:"bytes,omitempty"`
+	Message      string   `json:"message"`
+	Notes        []string `json:"notes,omitempty"`
+	SafeForm     string   `json:"safe_form,omitempty"`
+	Suppressed   bool     `json:"suppressed,omitempty"`
+	SuppressedBy string   `json:"suppressed_by,omitempty"`
 }
 
 // JSON writes the machine-readable report.
@@ -60,10 +63,11 @@ func JSON(w io.Writer, res *analyze.Result, pgVersion int, toolVersion string) e
 		ToolVersion:   toolVersion,
 		PGVersion:     pgVersion,
 		Summary: jsonSummary{
-			Safe:    res.Summary.Safe,
-			Guarded: res.Summary.Guarded,
-			Unsafe:  res.Summary.Unsafe,
-			Blocked: res.Summary.Blocked,
+			Safe:       res.Summary.Safe,
+			Guarded:    res.Summary.Guarded,
+			Unsafe:     res.Summary.Unsafe,
+			Blocked:    res.Summary.Blocked,
+			Suppressed: res.Summary.Suppressed,
 		},
 		OK: res.Worst() < ir.Unsafe,
 	}
@@ -77,18 +81,20 @@ func JSON(w io.Writer, res *analyze.Result, pgVersion int, toolVersion string) e
 			js := jsonStatement{SQL: st.SQL, Line: st.Line}
 			for _, fd := range st.Findings {
 				jfd := jsonFinding{
-					Rule:     fd.Rule.ID,
-					Title:    fd.Rule.Title,
-					Severity: fd.Severity.String(),
-					Lock:     fd.Rule.Lock.String(),
-					Blocks:   fd.Rule.Lock.Blocks(),
-					Rewrite:  fd.Rule.Rewrite.String(),
-					Scan:     fd.Rule.Scan,
-					Table:    fd.Op.Table,
-					Index:    fd.Op.IndexName,
-					Message:  fd.Rule.Message,
-					Notes:    fd.Notes,
-					SafeForm: fd.Rule.SafeForm,
+					Rule:         fd.Rule.ID,
+					Title:        fd.Rule.Title,
+					Severity:     fd.Severity.String(),
+					Lock:         fd.Rule.Lock.String(),
+					Blocks:       fd.Rule.Lock.Blocks(),
+					Rewrite:      fd.Rule.Rewrite.String(),
+					Scan:         fd.Rule.Scan,
+					Table:        fd.Op.Table,
+					Index:        fd.Op.IndexName,
+					Message:      fd.Rule.Message,
+					Notes:        fd.Notes,
+					SafeForm:     fd.Rule.SafeForm,
+					Suppressed:   fd.Suppressed,
+					SuppressedBy: fd.SuppressedBy,
 				}
 				if fd.Table != nil {
 					if fd.Table.Rows >= 0 {

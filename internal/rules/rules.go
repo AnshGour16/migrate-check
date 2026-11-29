@@ -7,8 +7,8 @@
 package rules
 
 import (
-	"github.com/anshg/migrate-check/internal/ir"
-	"github.com/anshg/migrate-check/internal/pgtypes"
+	"github.com/AnshGour16/migrate-check/internal/ir"
+	"github.com/AnshGour16/migrate-check/internal/pgtypes"
 )
 
 // Rule is one entry in the matrix.
@@ -48,6 +48,7 @@ var ParseErrorRule = Rule{
 	Title:    "Migration could not be parsed",
 	Severity: ir.Blocked,
 	Message:  "The SQL could not be parsed. Fix the syntax or report the construct; unparsed migrations are never cleared.",
+	Fixtures: []string{"parse-error"},
 }
 
 // FallbackRule catches DDL we recognize but have not classified.
@@ -58,11 +59,37 @@ var FallbackRule = Rule{
 	Lock:     ir.LockAccessExclusive,
 	Message:  "This operation is not in the rule matrix yet. It is treated as a brief ACCESS EXCLUSIVE lock: wrap it in a lock_timeout.",
 	SafeForm: "lock-timeout-wrapper",
+	Fixtures: []string{"alter-table-unclassified"},
 }
 
 // All returns the matrix in match order. The first matching rule wins.
 func All() []Rule {
 	return []Rule{
+		{
+			ID:       "pg.create-table",
+			Title:    "CREATE TABLE",
+			Severity: ir.Safe,
+			Lock:     ir.LockNone,
+			Message:  "A new table is invisible to other sessions until the transaction commits, so it cannot block existing traffic.",
+			Fixtures: []string{"create-table"},
+			Match: func(op ir.Op) bool {
+				return op.Kind == ir.KindCreateTable
+			},
+		},
+		{
+			ID:       "pg.add-column.generated",
+			Title:    "ADD COLUMN with GENERATED / IDENTITY values",
+			Severity: ir.Unsafe,
+			Lock:     ir.LockAccessExclusive,
+			Rewrite:  ir.RewriteHeap,
+			Scan:     true,
+			Message:  "An identity or GENERATED ... STORED column must compute a value for every existing row, so Postgres rewrites the table.",
+			SafeForm: "add-nullable-backfill-default",
+			Fixtures: []string{"add-column-identity", "add-column-generated"},
+			Match: func(op ir.Op) bool {
+				return op.Kind == ir.KindAddColumn && op.Generated
+			},
+		},
 		{
 			ID:       "pg.add-column.not-null-no-default",
 			Title:    "ADD COLUMN NOT NULL without a default",
@@ -188,6 +215,28 @@ func All() []Rule {
 			},
 		},
 		{
+			ID:       "pg.drop-default",
+			Title:    "DROP DEFAULT",
+			Severity: ir.Safe,
+			Lock:     ir.LockAccessExclusive,
+			Message:  "Dropping a column default only updates the catalog.",
+			Fixtures: []string{"drop-default"},
+			Match: func(op ir.Op) bool {
+				return op.Kind == ir.KindDropDefault
+			},
+		},
+		{
+			ID:       "pg.drop-constraint",
+			Title:    "DROP CONSTRAINT",
+			Severity: ir.Safe,
+			Lock:     ir.LockAccessExclusive,
+			Message:  "Dropping a constraint is catalog-only. If it backs an index, the index goes with it, so the lock is still brief.",
+			Fixtures: []string{"drop-constraint"},
+			Match: func(op ir.Op) bool {
+				return op.Kind == ir.KindDropConstraint
+			},
+		},
+		{
 			ID:       "pg.add-check.not-valid",
 			Title:    "ADD CHECK ... NOT VALID",
 			Severity: ir.Safe,
@@ -238,18 +287,31 @@ func All() []Rule {
 			},
 		},
 		{
+			ID:       "pg.add-constraint.using-index",
+			Title:    "ADD CONSTRAINT ... USING INDEX",
+			Severity: ir.Safe,
+			Lock:     ir.LockAccessExclusive,
+			Message:  "Adopting an existing index only updates the catalog; the index was already built.",
+			Fixtures: []string{"add-constraint-using-index"},
+			Match: func(op ir.Op) bool {
+				return op.Kind == ir.KindAddConstraint && op.UsingIndex &&
+					(op.Constraint == ir.ConstraintPrimary || op.Constraint == ir.ConstraintUnique)
+			},
+		},
+		{
 			ID:       "pg.add-primary-key",
-			Title:    "ADD PRIMARY KEY / UNIQUE constraint",
+			Title:    "ADD PRIMARY KEY / UNIQUE / EXCLUDE constraint",
 			Severity: ir.Unsafe,
 			Lock:     ir.LockAccessExclusive,
 			Scan:     true,
 			Rewrite:  ir.RewriteIndex,
-			Message:  "Adding a unique constraint builds an index non-concurrently under ACCESS EXCLUSIVE.",
+			Message:  "Adding a unique or exclusion constraint builds an index non-concurrently under ACCESS EXCLUSIVE.",
 			SafeForm: "unique-index-concurrently",
-			Fixtures: []string{"add-primary-key"},
+			Fixtures: []string{"add-primary-key", "add-exclusion-constraint", "add-column-inline-primary-key"},
 			Match: func(op ir.Op) bool {
 				return op.Kind == ir.KindAddConstraint &&
-					(op.Constraint == ir.ConstraintPrimary || op.Constraint == ir.ConstraintUnique)
+					(op.Constraint == ir.ConstraintPrimary || op.Constraint == ir.ConstraintUnique ||
+						op.Constraint == ir.ConstraintExclusion)
 			},
 		},
 		{
@@ -311,6 +373,55 @@ func All() []Rule {
 			Fixtures: []string{"drop-index"},
 			Match: func(op ir.Op) bool {
 				return op.Kind == ir.KindDropIndex
+			},
+		},
+		{
+			ID:       "pg.drop-table",
+			Title:    "DROP TABLE",
+			Severity: ir.Guarded,
+			Lock:     ir.LockAccessExclusive,
+			Message:  "Dropping a table is metadata-only, but the data is gone and any app code still reading it fails at deploy time.",
+			SafeForm: "deploy-order",
+			Fixtures: []string{"drop-table"},
+			Match: func(op ir.Op) bool {
+				return op.Kind == ir.KindDropTable
+			},
+		},
+		{
+			ID:       "pg.truncate",
+			Title:    "TRUNCATE",
+			Severity: ir.Unsafe,
+			Lock:     ir.LockAccessExclusive,
+			Message:  "TRUNCATE takes ACCESS EXCLUSIVE and discards every row. It is fast, but it cannot be rolled back from the application's point of view and it resets nothing else.",
+			Fixtures: []string{"truncate"},
+			Match: func(op ir.Op) bool {
+				return op.Kind == ir.KindTruncate
+			},
+		},
+		{
+			ID:       "pg.reindex.concurrent",
+			Title:    "REINDEX CONCURRENTLY",
+			Severity: ir.Safe,
+			Lock:     ir.LockShareUpdateExclusive,
+			Scan:     true,
+			Message:  "A concurrent reindex scans the table without blocking reads or writes.",
+			Fixtures: []string{"reindex-concurrent"},
+			Match: func(op ir.Op) bool {
+				return op.Kind == ir.KindReindex && op.Concurrent
+			},
+		},
+		{
+			ID:       "pg.reindex.nonconcurrent",
+			Title:    "REINDEX (non-concurrent)",
+			Severity: ir.Unsafe,
+			Lock:     ir.LockAccessExclusive,
+			Rewrite:  ir.RewriteIndex,
+			Scan:     true,
+			Message:  "A plain REINDEX rebuilds the index under ACCESS EXCLUSIVE. Use REINDEX (CONCURRENTLY).",
+			SafeForm: "reindex-concurrently",
+			Fixtures: []string{"reindex-nonconcurrent"},
+			Match: func(op ir.Op) bool {
+				return op.Kind == ir.KindReindex
 			},
 		},
 		{
@@ -378,6 +489,33 @@ func All() []Rule {
 			},
 		},
 		{
+			ID:       "pg.set-logged",
+			Title:    "SET LOGGED / SET UNLOGGED",
+			Severity: ir.Unsafe,
+			Lock:     ir.LockAccessExclusive,
+			Rewrite:  ir.RewriteHeapAndIndex,
+			Scan:     true,
+			Message:  "Changing a table's persistence rewrites the heap and every index under ACCESS EXCLUSIVE.",
+			Fixtures: []string{"set-logged"},
+			Match: func(op ir.Op) bool {
+				return op.Kind == ir.KindSetLogged
+			},
+		},
+		{
+			ID:       "pg.set-access-method",
+			Title:    "SET ACCESS METHOD",
+			Severity: ir.Unsafe,
+			Since:    15,
+			Lock:     ir.LockAccessExclusive,
+			Rewrite:  ir.RewriteHeapAndIndex,
+			Scan:     true,
+			Message:  "Changing the table access method rewrites the heap and every index under ACCESS EXCLUSIVE.",
+			Fixtures: []string{"set-access-method"},
+			Match: func(op ir.Op) bool {
+				return op.Kind == ir.KindSetAccessMethod
+			},
+		},
+		{
 			ID:       "pg.set-tablespace",
 			Title:    "SET TABLESPACE",
 			Severity: ir.Unsafe,
@@ -394,7 +532,9 @@ func All() []Rule {
 	}
 }
 
-// Match returns the first applicable rule, or the fallback for unclassified DDL.
+// Match returns the first applicable rule, or the fallback for any operation
+// the matrix does not classify. Returning nil here would let a new Kind pass
+// silently, which is exactly the false-SAFE this tool exists to prevent.
 func Match(op ir.Op, pgVersion int) *Rule {
 	all := All()
 	for i := range all {
@@ -405,9 +545,6 @@ func Match(op ir.Op, pgVersion int) *Rule {
 			return &all[i]
 		}
 	}
-	if op.Kind == ir.KindOther {
-		fallback := FallbackRule
-		return &fallback
-	}
-	return nil
+	fallback := FallbackRule
+	return &fallback
 }
