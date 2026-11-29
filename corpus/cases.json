@@ -1,0 +1,255 @@
+[
+  {
+    "name": "add-column-plain",
+    "pg_version": 16,
+    "schema_sql": "CREATE TABLE users (id bigint PRIMARY KEY, age integer, email text, name varchar(50), bio text, created_at timestamptz);",
+    "stats": { "generated_at": "2026-11-28T00:00:00Z", "tables": { "users": { "rows": 12400000, "bytes": 9800000000 } } },
+    "migration": "ALTER TABLE users ADD COLUMN last_seen timestamptz;",
+    "expect": [{ "rule": "pg.add-column.plain", "severity": "safe" }]
+  },
+  {
+    "name": "add-column-constant-default",
+    "pg_version": 16,
+    "schema_sql": "CREATE TABLE users (id bigint PRIMARY KEY, age integer, email text, name varchar(50), bio text, created_at timestamptz);",
+    "stats": { "generated_at": "2026-11-28T00:00:00Z", "tables": { "users": { "rows": 12400000, "bytes": 9800000000 } } },
+    "migration": "ALTER TABLE users ADD COLUMN status text NOT NULL DEFAULT 'pending';",
+    "expect": [{ "rule": "pg.add-column.constant-default", "severity": "safe" }]
+  },
+  {
+    "name": "add-column-now-default",
+    "pg_version": 16,
+    "schema_sql": "CREATE TABLE users (id bigint PRIMARY KEY, age integer, email text, name varchar(50), bio text, created_at timestamptz);",
+    "stats": { "generated_at": "2026-11-28T00:00:00Z", "tables": { "users": { "rows": 12400000, "bytes": 9800000000 } } },
+    "migration": "ALTER TABLE users ADD COLUMN updated_at timestamptz DEFAULT now();",
+    "expect": [{ "rule": "pg.add-column.constant-default", "severity": "safe" }]
+  },
+  {
+    "name": "add-column-volatile-default",
+    "pg_version": 16,
+    "schema_sql": "CREATE TABLE users (id bigint PRIMARY KEY, age integer, email text, name varchar(50), bio text, created_at timestamptz);",
+    "stats": { "generated_at": "2026-11-28T00:00:00Z", "tables": { "users": { "rows": 12400000, "bytes": 9800000000 } } },
+    "migration": "ALTER TABLE users ADD COLUMN token uuid DEFAULT gen_random_uuid();",
+    "expect": [{ "rule": "pg.add-column.volatile-default", "severity": "unsafe" }]
+  },
+  {
+    "name": "add-column-not-null-no-default",
+    "pg_version": 16,
+    "schema_sql": "CREATE TABLE users (id bigint PRIMARY KEY, age integer, email text, name varchar(50), bio text, created_at timestamptz);",
+    "stats": { "generated_at": "2026-11-28T00:00:00Z", "tables": { "users": { "rows": 12400000, "bytes": 9800000000 } } },
+    "migration": "ALTER TABLE users ADD COLUMN phone text NOT NULL;",
+    "expect": [{ "rule": "pg.add-column.not-null-no-default", "severity": "unsafe" }]
+  },
+  {
+    "name": "alter-type-int-to-bigint",
+    "pg_version": 16,
+    "schema_sql": "CREATE TABLE users (id bigint PRIMARY KEY, age integer, email text, name varchar(50), bio text, created_at timestamptz);",
+    "stats": { "generated_at": "2026-11-28T00:00:00Z", "tables": { "users": { "rows": 12400000, "bytes": 9800000000 } } },
+    "migration": "ALTER TABLE users ALTER COLUMN age TYPE bigint;",
+    "expect": [{ "rule": "pg.alter-type.rewrite", "severity": "unsafe" }]
+  },
+  {
+    "name": "alter-type-varchar-widen",
+    "pg_version": 16,
+    "schema_sql": "CREATE TABLE users (id bigint PRIMARY KEY, age integer, email text, name varchar(50), bio text, created_at timestamptz);",
+    "stats": { "generated_at": "2026-11-28T00:00:00Z", "tables": { "users": { "rows": 12400000, "bytes": 9800000000 } } },
+    "migration": "ALTER TABLE users ALTER COLUMN name TYPE varchar(200);",
+    "expect": [{ "rule": "pg.alter-type.binary-coercible", "severity": "safe" }]
+  },
+  {
+    "name": "alter-type-text-to-varchar",
+    "pg_version": 16,
+    "schema_sql": "CREATE TABLE users (id bigint PRIMARY KEY, age integer, email text, name varchar(50), bio text, created_at timestamptz);",
+    "stats": { "generated_at": "2026-11-28T00:00:00Z", "tables": { "users": { "rows": 12400000, "bytes": 9800000000 } } },
+    "migration": "ALTER TABLE users ALTER COLUMN bio TYPE varchar;",
+    "expect": [{ "rule": "pg.alter-type.binary-coercible", "severity": "safe" }]
+  },
+  {
+    "name": "alter-type-unknown-source",
+    "pg_version": 16,
+    "migration": "ALTER TABLE users ALTER COLUMN age TYPE bigint;",
+    "expect": [{ "rule": "pg.alter-type.rewrite", "severity": "unsafe" }]
+  },
+  {
+    "name": "set-not-null",
+    "pg_version": 16,
+    "schema_sql": "CREATE TABLE users (id bigint PRIMARY KEY, age integer, email text, name varchar(50), bio text, created_at timestamptz);",
+    "stats": { "generated_at": "2026-11-28T00:00:00Z", "tables": { "users": { "rows": 12400000, "bytes": 9800000000 } } },
+    "migration": "ALTER TABLE users ALTER COLUMN email SET NOT NULL;",
+    "expect": [{ "rule": "pg.set-not-null", "severity": "unsafe" }]
+  },
+  {
+    "name": "add-check-validating",
+    "pg_version": 16,
+    "schema_sql": "CREATE TABLE users (id bigint PRIMARY KEY, age integer, email text, name varchar(50), bio text, created_at timestamptz);",
+    "stats": { "generated_at": "2026-11-28T00:00:00Z", "tables": { "users": { "rows": 12400000, "bytes": 9800000000 } } },
+    "migration": "ALTER TABLE users ADD CONSTRAINT age_positive CHECK (age > 0);",
+    "expect": [{ "rule": "pg.add-check.validating", "severity": "unsafe" }]
+  },
+  {
+    "name": "add-check-not-valid",
+    "pg_version": 16,
+    "schema_sql": "CREATE TABLE users (id bigint PRIMARY KEY, age integer, email text, name varchar(50), bio text, created_at timestamptz);",
+    "stats": { "generated_at": "2026-11-28T00:00:00Z", "tables": { "users": { "rows": 12400000, "bytes": 9800000000 } } },
+    "migration": "ALTER TABLE users ADD CONSTRAINT age_positive CHECK (age > 0) NOT VALID;",
+    "expect": [{ "rule": "pg.add-check.not-valid", "severity": "safe" }]
+  },
+  {
+    "name": "add-fk-validating",
+    "pg_version": 16,
+    "schema_sql": "CREATE TABLE users (id bigint PRIMARY KEY, age integer, email text, name varchar(50), bio text, created_at timestamptz);",
+    "stats": { "generated_at": "2026-11-28T00:00:00Z", "tables": { "users": { "rows": 12400000, "bytes": 9800000000 } } },
+    "migration": "ALTER TABLE users ADD CONSTRAINT fk_self FOREIGN KEY (id) REFERENCES users(id);",
+    "expect": [{ "rule": "pg.add-foreign-key.validating", "severity": "unsafe" }]
+  },
+  {
+    "name": "add-fk-not-valid",
+    "pg_version": 16,
+    "schema_sql": "CREATE TABLE users (id bigint PRIMARY KEY, age integer, email text, name varchar(50), bio text, created_at timestamptz);",
+    "stats": { "generated_at": "2026-11-28T00:00:00Z", "tables": { "users": { "rows": 12400000, "bytes": 9800000000 } } },
+    "migration": "ALTER TABLE users ADD CONSTRAINT fk_self FOREIGN KEY (id) REFERENCES users(id) NOT VALID;",
+    "expect": [{ "rule": "pg.add-foreign-key.not-valid", "severity": "safe" }]
+  },
+  {
+    "name": "add-primary-key",
+    "pg_version": 16,
+    "schema_sql": "CREATE TABLE users (id bigint PRIMARY KEY, age integer, email text, name varchar(50), bio text, created_at timestamptz);",
+    "stats": { "generated_at": "2026-11-28T00:00:00Z", "tables": { "users": { "rows": 12400000, "bytes": 9800000000 } } },
+    "migration": "ALTER TABLE users ADD CONSTRAINT uq_email UNIQUE (email);",
+    "expect": [{ "rule": "pg.add-primary-key", "severity": "unsafe" }]
+  },
+  {
+    "name": "create-index-nonconcurrent",
+    "pg_version": 16,
+    "schema_sql": "CREATE TABLE users (id bigint PRIMARY KEY, age integer, email text, name varchar(50), bio text, created_at timestamptz);",
+    "stats": { "generated_at": "2026-11-28T00:00:00Z", "tables": { "users": { "rows": 12400000, "bytes": 9800000000 } } },
+    "migration": "CREATE INDEX idx_users_age ON users (age);",
+    "expect": [{ "rule": "pg.create-index.nonconcurrent", "severity": "unsafe" }]
+  },
+  {
+    "name": "create-index-concurrent",
+    "pg_version": 16,
+    "schema_sql": "CREATE TABLE users (id bigint PRIMARY KEY, age integer, email text, name varchar(50), bio text, created_at timestamptz);",
+    "stats": { "generated_at": "2026-11-28T00:00:00Z", "tables": { "users": { "rows": 12400000, "bytes": 9800000000 } } },
+    "migration": "CREATE INDEX CONCURRENTLY idx_users_age ON users (age);",
+    "expect": [{ "rule": "pg.create-index.concurrent", "severity": "safe" }]
+  },
+  {
+    "name": "create-index-concurrent-in-tx",
+    "pg_version": 16,
+    "migration": "BEGIN;\nCREATE INDEX CONCURRENTLY idx_users_email ON users (email);\nCOMMIT;",
+    "expect": [{ "rule": "pg.create-index.concurrent", "severity": "blocked" }]
+  },
+  {
+    "name": "drop-index",
+    "pg_version": 16,
+    "migration": "DROP INDEX idx_users_age;",
+    "expect": [{ "rule": "pg.drop-index.nonconcurrent", "severity": "guarded" }]
+  },
+  {
+    "name": "drop-index-concurrent",
+    "pg_version": 16,
+    "migration": "DROP INDEX CONCURRENTLY idx_users_age;",
+    "expect": [{ "rule": "pg.drop-index.concurrent", "severity": "safe" }]
+  },
+  {
+    "name": "add-column-default-pg10",
+    "pg_version": 10,
+    "schema_sql": "CREATE TABLE users (id bigint PRIMARY KEY, age integer, email text, name varchar(50), bio text, created_at timestamptz);",
+    "stats": { "generated_at": "2026-11-28T00:00:00Z", "tables": { "users": { "rows": 12400000, "bytes": 9800000000 } } },
+    "migration": "ALTER TABLE users ADD COLUMN status text DEFAULT 'pending';",
+    "expect": [{ "rule": "pg.add-column.default-rewrite-pre11", "severity": "unsafe" }]
+  },
+  {
+    "name": "validate-constraint",
+    "pg_version": 16,
+    "schema_sql": "CREATE TABLE users (id bigint PRIMARY KEY, age integer, email text, name varchar(50), bio text, created_at timestamptz);",
+    "stats": { "generated_at": "2026-11-28T00:00:00Z", "tables": { "users": { "rows": 12400000, "bytes": 9800000000 } } },
+    "migration": "ALTER TABLE users VALIDATE CONSTRAINT fk_self;",
+    "expect": [{ "rule": "pg.validate-constraint", "severity": "safe" }]
+  },
+  {
+    "name": "drop-column",
+    "pg_version": 16,
+    "schema_sql": "CREATE TABLE users (id bigint PRIMARY KEY, age integer, email text, name varchar(50), bio text, created_at timestamptz);",
+    "stats": { "generated_at": "2026-11-28T00:00:00Z", "tables": { "users": { "rows": 12400000, "bytes": 9800000000 } } },
+    "migration": "ALTER TABLE users DROP COLUMN bio;",
+    "expect": [{ "rule": "pg.drop-column", "severity": "guarded" }]
+  },
+  {
+    "name": "rename-column",
+    "pg_version": 16,
+    "schema_sql": "CREATE TABLE users (id bigint PRIMARY KEY, age integer, email text, name varchar(50), bio text, created_at timestamptz);",
+    "stats": { "generated_at": "2026-11-28T00:00:00Z", "tables": { "users": { "rows": 12400000, "bytes": 9800000000 } } },
+    "migration": "ALTER TABLE users RENAME COLUMN bio TO biography;",
+    "expect": [{ "rule": "pg.rename-column", "severity": "guarded" }]
+  },
+  {
+    "name": "rename-table",
+    "pg_version": 16,
+    "schema_sql": "CREATE TABLE users (id bigint PRIMARY KEY, age integer, email text, name varchar(50), bio text, created_at timestamptz);",
+    "stats": { "generated_at": "2026-11-28T00:00:00Z", "tables": { "users": { "rows": 12400000, "bytes": 9800000000 } } },
+    "migration": "ALTER TABLE users RENAME TO accounts;",
+    "expect": [{ "rule": "pg.rename-table", "severity": "guarded" }]
+  },
+  {
+    "name": "vacuum-full",
+    "pg_version": 16,
+    "migration": "VACUUM FULL users;",
+    "expect": [{ "rule": "pg.vacuum-full", "severity": "unsafe" }]
+  },
+  {
+    "name": "cluster",
+    "pg_version": 16,
+    "migration": "CLUSTER users USING users_pkey;",
+    "expect": [{ "rule": "pg.cluster", "severity": "unsafe" }]
+  },
+  {
+    "name": "set-tablespace",
+    "pg_version": 16,
+    "schema_sql": "CREATE TABLE users (id bigint PRIMARY KEY, age integer, email text, name varchar(50), bio text, created_at timestamptz);",
+    "stats": { "generated_at": "2026-11-28T00:00:00Z", "tables": { "users": { "rows": 12400000, "bytes": 9800000000 } } },
+    "migration": "ALTER TABLE users SET TABLESPACE fast;",
+    "expect": [{ "rule": "pg.set-tablespace", "severity": "unsafe" }]
+  },
+  {
+    "name": "set-default",
+    "pg_version": 16,
+    "schema_sql": "CREATE TABLE users (id bigint PRIMARY KEY, age integer, email text, name varchar(50), bio text, created_at timestamptz);",
+    "stats": { "generated_at": "2026-11-28T00:00:00Z", "tables": { "users": { "rows": 12400000, "bytes": 9800000000 } } },
+    "migration": "ALTER TABLE users ALTER COLUMN email SET DEFAULT '';",
+    "expect": [{ "rule": "pg.set-default", "severity": "safe" }]
+  },
+  {
+    "name": "drop-not-null",
+    "pg_version": 16,
+    "schema_sql": "CREATE TABLE users (id bigint PRIMARY KEY, age integer, email text, name varchar(50), bio text, created_at timestamptz);",
+    "stats": { "generated_at": "2026-11-28T00:00:00Z", "tables": { "users": { "rows": 12400000, "bytes": 9800000000 } } },
+    "migration": "ALTER TABLE users ALTER COLUMN email DROP NOT NULL;",
+    "expect": [{ "rule": "pg.drop-not-null", "severity": "safe" }]
+  },
+  {
+    "name": "small-table-rewrite",
+    "pg_version": 16,
+    "schema_sql": "CREATE TABLE users (id bigint PRIMARY KEY, age integer, email text, name varchar(50), bio text, created_at timestamptz);",
+    "stats": { "generated_at": "2026-11-28T00:00:00Z", "tables": { "users": { "rows": 500, "bytes": 8192 } } },
+    "migration": "ALTER TABLE users ALTER COLUMN age TYPE bigint;",
+    "expect": [{ "rule": "pg.alter-type.rewrite", "severity": "guarded" }]
+  },
+  {
+    "name": "unknown-size-ax",
+    "pg_version": 16,
+    "migration": "ALTER TABLE users ADD COLUMN last_seen timestamptz;",
+    "expect": [{ "rule": "pg.add-column.plain", "severity": "guarded" }]
+  },
+  {
+    "name": "multi-op-statement",
+    "pg_version": 16,
+    "schema_sql": "CREATE TABLE users (id bigint PRIMARY KEY, age integer, email text, name varchar(50), bio text, created_at timestamptz);",
+    "stats": { "generated_at": "2026-11-28T00:00:00Z", "tables": { "users": { "rows": 12400000, "bytes": 9800000000 } } },
+    "migration": "ALTER TABLE users ADD COLUMN last_seen timestamptz, ALTER COLUMN email SET NOT NULL;",
+    "expect": [
+      { "rule": "pg.add-column.plain", "severity": "safe" },
+      { "rule": "pg.set-not-null", "severity": "unsafe" }
+    ]
+  }
+]
