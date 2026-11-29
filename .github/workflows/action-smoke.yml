@@ -2,7 +2,9 @@ name: action-smoke
 
 # Verifies the published composite action, not the source tree: it downloads
 # the release binary for the runner, runs it against a fixture, and asserts the
-# exit code and SARIF output. Run on demand, and after every release.
+# exit code and SARIF output. Run on demand, and when a human publishes a
+# release (releases created by GITHUB_TOKEN do not trigger other workflows).
+# Bump the action ref below when cutting a new release.
 on:
   workflow_dispatch:
   release:
